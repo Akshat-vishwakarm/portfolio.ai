@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clearLegacyChatStorage } from "@/lib/storageCleanup";
 import { AboutProjectModal } from "./AboutProjectModal";
 
 type PlaybackPhase = "loading" | "vid1" | "vid2" | "fallback";
@@ -58,8 +59,9 @@ export function LandingPage() {
     updatePhase("vid2");
   }, [updatePhase]);
 
-  // Brief minimal loading screen before revealing Video 1 (with safety max timeout).
+  // Clear any legacy client chat storage and run brief loading transition.
   useEffect(() => {
+    clearLegacyChatStorage();
     if (vid1Ref.current && vid1Ref.current.readyState >= 3) {
       vid1ReadyRef.current = true;
     }

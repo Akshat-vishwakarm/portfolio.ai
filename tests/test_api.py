@@ -458,6 +458,24 @@ def test_production_api_ready_chat_summary_and_strict_cors(tmp_path: Path) -> No
         assert "GeneGuard" in sum_res.json()["summary"]
         assert sum_res.json()["turns_summarized"] == 2
 
+        # 5. A fresh conversation_id never inherits prior session history across reloads.
+        fresh_res = client.post(
+            "/api/chat",
+            json={"message": "Explain it.", "conversation_id": "sess_fresh_reload"},
+        )
+        assert fresh_res.status_code == 200
+        assert fresh_res.json()["conversation_id"] == "sess_fresh_reload"
+        assert fresh_res.json()["retrieval_info"]["fallback_triggered"] is True
+        assert fresh_res.json()["sources"] == []
+
+        omitted_res = client.post(
+            "/api/chat",
+            json={"message": "Explain it."},
+        )
+        assert omitted_res.status_code == 200
+        assert omitted_res.json()["conversation_id"] not in ("sess_1", "sess_fresh_reload")
+        assert omitted_res.json()["retrieval_info"]["fallback_triggered"] is True
+
 
 def test_readiness_503_when_db_empty_and_gemini_exponential_backoff(tmp_path: Path) -> None:
     """Verify /api/ready returns 503 when empty, retries 503 transients, and fails fast on 401."""

@@ -17,6 +17,7 @@ interface ChatInterfaceProps {
 export function ChatInterface({ initialMascots }: ChatInterfaceProps) {
   const {
     messages,
+    sessionResetNonce,
     health,
     backendOffline,
     isStreaming,
@@ -157,6 +158,7 @@ export function ChatInterface({ initialMascots }: ChatInterfaceProps) {
             </div>
 
             <ChatInput
+              key={sessionResetNonce}
               onSend={(q) => void sendMessage(q)}
               onStop={stopStreaming}
               isLoading={isStreaming}

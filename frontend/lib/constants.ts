@@ -43,5 +43,3 @@ export const COMPLETE_PROFILE_SUMMARY_PROMPT: StitchPromptButton = {
     "Give me a complete summary of your background, education, technical skills, programming languages, AI/ML knowledge, projects, project architecture, development experience, hackathons, practical experience, career interests, and contact information. Organize everything into clear sections and provide a comprehensive overview.",
   isPrimary: true,
 };
-
-export const STORAGE_KEY = "akshat_ai_stitch_messages_v1";

@@ -7,7 +7,7 @@ import {
   streamChatMessage,
   type HistoryPayloadItem,
 } from "@/lib/api";
-import { STORAGE_KEY } from "@/lib/constants";
+import { clearLegacyChatStorage } from "@/lib/storageCleanup";
 import type { ChatMessageItem, HealthStatus } from "@/types/chat";
 
 function makeId(prefix: string): string {
@@ -17,9 +17,22 @@ function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const MAX_HISTORY_ITEM_CHARS = 3800;
+
+function buildHistoryPayload(items: ChatMessageItem[]): HistoryPayloadItem[] {
+  return items
+    .filter((m) => !m.isError && !m.isStreaming && m.content.trim().length > 0)
+    .slice(-12)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim().slice(0, MAX_HISTORY_ITEM_CHARS),
+    }));
+}
+
 export function useChatWorkspace() {
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const [conversationId, setConversationId] = useState<string>("");
+  const [sessionResetNonce, setSessionResetNonce] = useState(0);
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [backendOffline, setBackendOffline] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -27,36 +40,6 @@ export function useChatWorkspace() {
 
   const abortRef = useRef<AbortController | null>(null);
   const submittingRef = useRef(false);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ChatMessageItem[];
-        if (Array.isArray(parsed)) {
-          setMessages(
-            parsed.map((item) => ({
-              ...item,
-              isStreaming: false,
-            }))
-          );
-        }
-      }
-    } catch {
-      // Ignore malformed local storage.
-    } finally {
-      setHydrated(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
-    } catch {
-      // Ignore storage quota restrictions.
-    }
-  }, [messages, hydrated]);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -75,9 +58,31 @@ export function useChatWorkspace() {
   const clearConversation = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    submittingRef.current = false;
     setIsStreaming(false);
     setMessages([]);
+    setConversationId(makeId("conv"));
+    setSessionResetNonce((prev) => prev + 1);
+    clearLegacyChatStorage();
   }, []);
+
+  // Always start with a completely clean session on mount and bfcache restores.
+  useEffect(() => {
+    clearLegacyChatStorage();
+    setConversationId(makeId("conv"));
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        clearConversation();
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      abortRef.current?.abort();
+    };
+  }, [clearConversation]);
 
   const stopStreaming = useCallback(() => {
     abortRef.current?.abort();
@@ -191,10 +196,7 @@ export function useChatWorkspace() {
         isStreaming: true,
       };
 
-      const historyPayload: HistoryPayloadItem[] = messages
-        .filter((m) => !m.isError && !m.isStreaming && m.content.trim().length > 0)
-        .slice(-12)
-        .map((m) => ({ role: m.role, content: m.content }));
+      const historyPayload = buildHistoryPayload(messages);
 
       setMessages((prev) => [...prev, userMessage, assistantMessage]);
       setPromptCount((prev) => prev + 1);
@@ -211,10 +213,7 @@ export function useChatWorkspace() {
       const failedIdx = messages.findIndex((m) => m.id === failedAssistantId);
       const priorSlice = failedIdx > 0 ? messages.slice(0, failedIdx - 1) : [];
 
-      const historyPayload: HistoryPayloadItem[] = priorSlice
-        .filter((m) => !m.isError && !m.isStreaming && m.content.trim().length > 0)
-        .slice(-12)
-        .map((m) => ({ role: m.role, content: m.content }));
+      const historyPayload = buildHistoryPayload(priorSlice);
 
       const replacementId = makeId("ast");
       const replacementMsg: ChatMessageItem = {
@@ -236,6 +235,8 @@ export function useChatWorkspace() {
 
   return {
     messages,
+    conversationId,
+    sessionResetNonce,
     health,
     backendOffline,
     isStreaming,

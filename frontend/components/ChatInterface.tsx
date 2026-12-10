@@ -25,6 +25,7 @@ export function ChatInterface({ initialMascots }: ChatInterfaceProps) {
     retryMessage,
     stopStreaming,
     clearConversation,
+    refreshHealth,
   } = useChatWorkspace();
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -85,19 +86,25 @@ export function ChatInterface({ initialMascots }: ChatInterfaceProps) {
               </p>
 
               {backendOffline && (
-                <div className="mt-4 rounded-[8px] border border-outline-variant bg-surface-container px-4 py-3 font-body text-body-sm text-on-surface">
-                  Backend server is currently unreachable on port 8000. Start
-                  FastAPI (or run <code className="font-mono">start.bat</code>)
-                  to ask questions.
+                <div className="mt-4 rounded-[8px] border border-outline-variant bg-surface-container px-4 py-3 font-body text-body-sm text-on-surface flex items-center justify-between gap-3">
+                  <span>
+                    Backend service is waking up or temporarily unreachable. If hosted
+                    on Render, cold starts can take up to ~30–50 seconds.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void refreshHealth()}
+                    className="shrink-0 rounded-[8px] border border-outline bg-surface px-3 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-high transition-colors duration-120 ease-out"
+                  >
+                    Reconnect
+                  </button>
                 </div>
               )}
 
               {!backendOffline && health && !health.gemini_configured && (
                 <div className="mt-4 rounded-[8px] border border-outline-variant bg-surface-container px-4 py-3 font-body text-body-sm text-on-surface">
-                  Gemini API key is not configured in root{" "}
-                  <code className="font-mono">.env</code>. Add{" "}
-                  <code className="font-mono">GEMINI_API_KEY=...</code> and
-                  restart the backend.
+                  Gemini API key is not configured on the backend service. Set{" "}
+                  <code className="font-mono">GEMINI_API_KEY</code> and restart the backend.
                 </div>
               )}
             </div>

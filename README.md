@@ -7,17 +7,20 @@
 ## 1. Architecture Overview
 
 ```text
-Visitor (Next.js UI @ :3000)
+Visitor (Next.js UI @ :3000 — Landing / -> Chat /chat)
    │
    ▼  POST /chat/stream  (or POST /chat)
 FastAPI Backend (@ :8000)
    ├── Input validation, size guard (64 KB), sliding-window rate limiter
-   ├── Semantic Retriever ──► SentenceTransformer (all-MiniLM-L6-v2)
-   │                            └── Cosine search in ChromaDB (chroma_db/)
-   │                            └── Follow-up pronoun/history query expansion
-   │                            └── Relevance threshold filtering (MIN_RELEVANCE_SCORE)
-   ├── Grounded System Prompt (factual rules + prompt-injection isolation)
-   └── Google Gemini API (google-genai SDK, free-tier configurable model)
+   ├── Query Analyzer & Intent Router
+   │    ├── Entity/Project Detection (Radioactive, GeneGuard, SupplyGuard, RAG Portfolio AI)
+   │    ├── Follow-Up Context Resolution ("it", "those models", "its limitations")
+   │    └── Topic-Switch Guard & Alias Expansion
+   ├── Scoped Hybrid Retriever ──► SentenceTransformer (all-MiniLM-L6-v2, local-cache first)
+   │                            └── Metadata-filtered ChromaDB cosine search (chroma_db/)
+   │                            └── BM25 lexical scoring + heading weighting + score-gap pruning
+   ├── First-Person Digital-Twin System Prompt (factual rules + anti-hallucination)
+   └── Google Gemini API (google-genai SDK, bounded memory, centralized generation config)
 ```
 
 ---
@@ -35,53 +38,69 @@ FastAPI Backend (@ :8000)
 
 ```text
 damn/
-├── knowledge/                  # Preserved Markdown knowledge source files
-│   ├── EXPERIENCE/
-│   │   └── EXPERIENCE.MD
+├── knowledge/                  # Structured 16-file Markdown knowledge base
 │   ├── personal/
 │   │   ├── about.md
 │   │   ├── career_goals.md
 │   │   └── education.md
+│   ├── skills/
+│   │   ├── ai_ml.md
+│   │   ├── backend.md
+│   │   ├── frontend.md
+│   │   └── programming.md
 │   ├── projects/
-│   │   ├── GENE_GUARD.MD
-│   │   ├── RADIOACTIVE.MD
-│   │   └── SUPPLY_GUARD.md
-│   └── skills/
-│       └── programming.md
+│   │   ├── gene_guard.md
+│   │   ├── radioactive.md
+│   │   ├── rag_portfolio.md
+│   │   └── supply_guard.md
+│   ├── experience/
+│   │   ├── experience.md
+│   │   ├── hackathons.md
+│   │   └── internships.md
+│   ├── achievements/
+│   │   └── achievements.md
+│   └── faq/
+│       └── recruiter_questions.md
 ├── backend/
 │   ├── __init__.py
-│   ├── config.py               # Pydantic settings & .env loader
-│   ├── schemas.py              # Request/response models & validation
+│   ├── config.py               # Pydantic settings & centralized chunking/LLM parameters
+│   ├── schemas.py              # Request/response models, validation & source categories
 │   ├── utils.py                # Hashing, token estimation, sanitization
-│   ├── prompts.py              # Akshat AI system prompt & context formatter
-│   ├── ingest.py               # Recursive Markdown chunking & incremental ChromaDB sync
-│   ├── retriever.py            # Cosine similarity retrieval & follow-up resolution
-│   ├── generator.py            # Google Gemini API client, streaming & error handling
+│   ├── prompts.py              # First-person Akshat system prompt & context formatter
+│   ├── ingest.py               # Heading/table-aware chunking, metadata & incremental ChromaDB sync
+│   ├── retriever.py            # Query intent routing, metadata filtering & hybrid cosine+BM25 search
+│   ├── generator.py            # Google Gemini API client, bounded memory & streaming
 │   └── main.py                 # FastAPI REST & SSE server
 ├── frontend/
 │   ├── app/
 │   │   ├── api/health/route.ts
+│   │   ├── api/mascots/route.ts
+│   │   ├── chat/page.tsx
 │   │   ├── globals.css
 │   │   ├── layout.tsx
 │   │   └── page.tsx
 │   ├── components/
+│   │   ├── AboutProjectModal.tsx
 │   │   ├── ChatInput.tsx
 │   │   ├── ChatInterface.tsx
+│   │   ├── LandingPage.tsx
 │   │   ├── LoadingIndicator.tsx
+│   │   ├── MascotDisplay.tsx
 │   │   ├── MessageBubble.tsx
-│   │   ├── Sidebar.tsx
-│   │   ├── SourceReferences.tsx
-│   │   └── WelcomeScreen.tsx
+│   │   └── SourceReferences.tsx
 │   ├── hooks/
 │   │   └── useChatWorkspace.ts
 │   ├── lib/
 │   │   ├── api.ts
-│   │   └── constants.ts
+│   │   ├── constants.ts
+│   │   ├── mascotRandom.ts
+│   │   └── mascots.ts
 │   ├── types/
 │   │   └── chat.ts
 │   └── .env.local
 ├── chroma_db/                  # Local persistent ChromaDB vector storage (gitignored)
-├── tests/                      # Pytest unit & integration test suite
+├── mascot/ & video/            # Portfolio mascot & landing video assets
+├── tests/                      # 37 pytest unit, retrieval, and API integration tests
 ├── .env                        # Local secrets & configuration (gitignored)
 ├── .env.example                # Safe environment variable template
 ├── .gitignore
@@ -192,10 +211,19 @@ Open **[http://localhost:3000](http://localhost:3000)** in your browser. Interac
 |---|---|---|
 | `GET` | `/` | Service metadata and available routes |
 | `GET` | `/health` | Vector DB readiness, chunk count, and Gemini key status |
+| `GET` | `/api/ready` | Production dependency readiness probe (`200` ready / `503` degraded) |
 | `GET` | `/stats` | Indexed document list, categories, and model settings |
 | `POST` | `/chat` | Standard JSON RAG response (`answer`, `sources`, `retrieval_info`) |
+| `POST` | `/api/chat` | Session-aware JSON chat (`message`, `conversation_id`, `sources`) |
 | `POST` | `/chat/stream` | Server-Sent Events (SSE) streamed RAG response |
+| `POST` | `/api/summary` | Grounded conversation summary (`conversation_id` or inline `history`) |
 | `POST` | `/ingest` | Trigger incremental sync or `{ "rebuild": true }` |
+
+---
+
+## 8.5 Production Deployment (Vercel + Render)
+
+Portfolio.AI is pre-configured for **Vercel** (Next.js frontend via [`frontend/vercel.json`](frontend/vercel.json)) and **Render** (FastAPI + ChromaDB persistent disk `/var/data/chroma` via [`render.yaml`](render.yaml)). See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the full step-by-step cloud deployment and verification guide.
 
 ---
 
@@ -236,8 +264,9 @@ npm run build
 
 ---
 
-## 12. Future Improvements
+## 12. Implemented RAG Features
 
-- Hybrid lexical (BM25) + vector retrieval reranking for exact keyword matches.
-- Interactive project architecture diagrams rendered alongside project answers.
-- Optional feedback thumbs-up/down telemetry for portfolio analytics.
+- **Query Intent Routing & Metadata Filtering:** Automatically identifies single-project questions (`GeneGuard`, `Radioactive`, `SupplyGuard`, `RAG Portfolio AI`), broad flagship overviews, skills, experience, education, or contact queries and scopes ChromaDB filters accordingly to prevent cross-project contamination.
+- **Hybrid Cosine + BM25 Ranking & Margin Pruning:** Blends dense semantic similarity (`all-MiniLM-L6-v2` with dual embedding representations tailored to MiniLM's 256-token window) and heading-weighted BM25 scores, pruning low-confidence unrelated matches and deduplicating near-identical chunks.
+- **Conversation Memory & Follow-Up Resolution:** Propagates active project context across multi-turn follow-ups (`"Which models did you use?"`, `"What about its limitations?"`) while resetting cleanly on topic switches (`"Explain my education."`).
+- **Source Transparency:** Surfaces source filenames and categories cleanly in the UI without exposing internal ChromaDB IDs.

@@ -215,6 +215,9 @@ def test_grounded_chat_and_streaming_with_mock_gemini(tmp_path: Path) -> None:
         assert "GeneGuard" in body["answer"]
         assert body["retrieval_info"]["chunks_retrieved"] >= 1
         assert body["sources"][0]["document_name"] == "GENE_GUARD.MD"
+        assert body["sources"][0]["category"] == "projects"
+        assert body["sources"][0]["project"] == "GeneGuard"
+        assert "chunk_id" not in body["sources"][0]
         assert len(mock_client.models.calls) == 1
 
         stream_res = client.post(
@@ -315,3 +318,206 @@ def test_debug_mode_hidden_by_default_and_exposed_when_enabled(tmp_path: Path) -
         assert "<retrieved_context>" in debug["final_context"]
         assert debug["no_relevant_information"] is False
         assert debug["context_truncated"] is False
+
+        # Verify greeting streaming works cleanly even when ENABLE_DEBUG_MODE=true.
+        greet_stream = debug_client.post("/chat/stream", json={"question": "Hi", "history": []})
+        assert greet_stream.status_code == 200
+        assert "event: done" in greet_stream.text
+
+
+def test_history_trimming_and_centralized_generation_config(tmp_path: Path) -> None:
+    """Verify long history entries are bounded and generation uses centralized Settings config."""
+    settings = Settings(
+        GEMINI_API_KEY="AIzaTestConfigKey1234567890",
+        GEMINI_MODEL="gemini-3.5-flash-lite",
+        GEMINI_TEMPERATURE=0.35,
+        GEMINI_MAX_OUTPUT_TOKENS=1536,
+        max_history_messages=6,
+        max_history_turn_chars=120,
+        KNOWLEDGE_DIR=tmp_path / "k",
+        CHROMA_DIR=tmp_path / "c",
+    )
+    mock_client = _MockGenAIClient(reply="I built it using Python.")
+    gen = GeminiGenerator(settings=settings, client=mock_client, max_retries=0)
+    from backend.prompts import PromptChunk
+
+    long_history = [
+        {"role": "user", "content": "Explain GeneGuard."},
+        {"role": "assistant", "content": "Long essay " * 60},
+    ]
+    from backend.schemas import ChatMessage
+
+    history_objs = [ChatMessage(**item) for item in long_history]
+    chunks = [
+        PromptChunk(
+            source_path="projects/gene_guard.md",
+            document_name="gene_guard.md",
+            project="GeneGuard",
+            category="projects",
+            heading="Models",
+            content="Random Forest model.",
+            score=0.9,
+        )
+    ]
+    out = gen.generate("Which models did you use?", history_objs, chunks, followup_resolved=True)
+    assert "Python" in out
+    call = mock_client.models.calls[0]
+    assert call["config"].temperature == 0.35
+    assert call["config"].max_output_tokens == 1536
+    assert len(call["contents"][1].parts[0].text) <= 125
+
+
+def test_production_api_ready_chat_summary_and_strict_cors(tmp_path: Path) -> None:
+    """Verify /api/ready, /api/chat session continuity, /api/summary, and strict prod CORS."""
+    kdir = tmp_path / "knowledge"
+    cdir = tmp_path / "var_data_chroma"
+    kdir.mkdir(parents=True, exist_ok=True)
+    (kdir / "projects").mkdir(parents=True, exist_ok=True)
+    (kdir / "projects" / "gene_guard.md").write_text(
+        "# GeneGuard 2.0\n\n## Overview\n\nGeneGuard predicts cardiovascular disease using Random Forest.\n",
+        encoding="utf-8",
+    )
+
+    prod_settings = Settings(
+        ENVIRONMENT="production",
+        GEMINI_API_KEY="AIzaTestProdKey1234567890",
+        GEMINI_MODEL="gemini-3.5-flash-lite",
+        KNOWLEDGE_DIR=kdir,
+        CHROMA_PERSIST_DIRECTORY=str(cdir),
+        CHROMA_COLLECTION_NAME=f"prod_{uuid.uuid4().hex[:8]}",
+        FRONTEND_URL="https://portfolio-ai.vercel.app",
+        MIN_RELEVANCE_SCORE=0.35,
+    )
+    chroma_client = chromadb.EphemeralClient()
+    indexer = KnowledgeIndexer(settings=prod_settings, embedder=KeywordTestEmbedder(), chroma_client=chroma_client)
+    retriever = KnowledgeRetriever(settings=prod_settings, indexer=indexer)
+
+    class _SeqModels:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def generate_content(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return SimpleNamespace(text="I built GeneGuard using Random Forest.")
+            return SimpleNamespace(text="- We discussed GeneGuard 2.0 and its Random Forest model.")
+
+    mock_client = SimpleNamespace(models=_SeqModels())
+    generator = GeminiGenerator(settings=prod_settings, client=mock_client, max_retries=0)
+    app = create_app(
+        settings=prod_settings,
+        indexer=indexer,
+        retriever=retriever,
+        generator=generator,
+        auto_sync_on_startup=True,
+        rate_limit_enabled=False,
+    )
+
+    with TestClient(app) as client:
+        # 1. Production /api/ready is healthy after startup bootstrap.
+        ready_res = client.get("/api/ready")
+        assert ready_res.status_code == 200
+        assert ready_res.json()["ready"] is True
+        assert ready_res.json()["checks"] == {
+            "vector_db": True,
+            "collection_populated": True,
+            "gemini_configured": True,
+        }
+
+        # 2. bootstrap_if_empty preserves existing chunks across restarts without duplicating.
+        assert indexer.bootstrap_if_empty() is None
+
+        # 3. Strict CORS allows configured Vercel domain and denies untrusted origin.
+        ok_cors = client.options(
+            "/api/chat",
+            headers={"Origin": "https://portfolio-ai.vercel.app", "Access-Control-Request-Method": "POST"},
+        )
+        assert ok_cors.headers.get("access-control-allow-origin") == "https://portfolio-ai.vercel.app"
+
+        bad_cors = client.options(
+            "/api/chat",
+            headers={"Origin": "https://untrusted.example.com", "Access-Control-Request-Method": "POST"},
+        )
+        assert "access-control-allow-origin" not in bad_cors.headers
+
+        # 4. /api/chat persists conversation_id context and /api/summary summarizes it cleanly.
+        chat_res = client.post(
+            "/api/chat",
+            json={"message": "Explain my GeneGuard project", "conversation_id": "sess_1"},
+        )
+        assert chat_res.status_code == 200
+        body = chat_res.json()
+        assert body["conversation_id"] == "sess_1"
+        assert body["sources"][0]["filename"] == "gene_guard.md"
+
+        empty_sum = client.post("/api/summary", json={"conversation_id": "nonexistent"})
+        assert empty_sum.status_code == 400
+
+        sum_res = client.post("/api/summary", json={"conversation_id": "sess_1"})
+        assert sum_res.status_code == 200
+        assert "GeneGuard" in sum_res.json()["summary"]
+        assert sum_res.json()["turns_summarized"] == 2
+
+
+def test_readiness_503_when_db_empty_and_gemini_exponential_backoff(tmp_path: Path) -> None:
+    """Verify /api/ready returns 503 when empty, retries 503 transients, and fails fast on 401."""
+    client, _ = _build_test_client(tmp_path, populate_kb=False, mock_client=_MockGenAIClient())
+    with client:
+        ready = client.get("/api/ready")
+        assert ready.status_code == 503
+        assert ready.json()["ready"] is False
+        assert ready.json()["checks"]["collection_populated"] is False
+
+    # Backoff retry on 503 succeeds on attempt 2; auth error 401 fails immediately without retries.
+    settings = Settings(
+        GEMINI_API_KEY="AIzaTestRetryKey123456789",
+        GEMINI_MODEL="gemini-3.5-flash-lite",
+        GEMINI_MAX_RETRIES=2,
+        KNOWLEDGE_DIR=tmp_path / "k2",
+        CHROMA_DIR=tmp_path / "c2",
+    )
+
+    class _TransientThenOkModels:
+        def __init__(self) -> None:
+            self.attempts = 0
+
+        def generate_content(self, **kwargs):
+            self.attempts += 1
+            if self.attempts == 1:
+                raise genai_errors.APIError(503, {"error": {"code": 503, "message": "Overloaded", "status": "UNAVAILABLE"}})
+            return SimpleNamespace(text="Recovered after transient 503.")
+
+    retry_models = _TransientThenOkModels()
+    gen_ok = GeminiGenerator(settings=settings, client=SimpleNamespace(models=retry_models), max_retries=2)
+    from backend.prompts import PromptChunk
+
+    sample_chunk = [
+        PromptChunk(
+            source_path="projects/gene_guard.md",
+            document_name="gene_guard.md",
+            project="GeneGuard",
+            category="projects",
+            heading="Overview",
+            content="GeneGuard 2.0",
+            score=0.9,
+        )
+    ]
+    assert gen_ok.generate("Explain GeneGuard", [], sample_chunk) == "Recovered after transient 503."
+    assert retry_models.attempts == 2
+
+    class _AuthErrorModels:
+        def __init__(self) -> None:
+            self.attempts = 0
+
+        def generate_content(self, **kwargs):
+            self.attempts += 1
+            raise genai_errors.APIError(401, {"error": {"code": 401, "message": "API_KEY_INVALID", "status": "UNAUTHENTICATED"}})
+
+    auth_models = _AuthErrorModels()
+    gen_auth = GeminiGenerator(settings=settings, client=SimpleNamespace(models=auth_models), max_retries=2)
+    import pytest
+    from backend.generator import GeminiConfigError
+
+    with pytest.raises(GeminiConfigError):
+        gen_auth.generate("Explain GeneGuard", [], sample_chunk)
+    assert auth_models.attempts == 1

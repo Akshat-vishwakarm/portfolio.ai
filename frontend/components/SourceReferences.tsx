@@ -24,13 +24,21 @@ export function SourceReferences({
     new Map(sources.map((src) => [src.source_path, src])).values()
   );
 
-  // Count chunks per document for the expandable ChromaDB summary drawer.
+  const uniqueCategories = Array.from(
+    new Set(
+      sources
+        .map((src) => src.category)
+        .filter((cat): cat is string => Boolean(cat && cat !== "general"))
+    )
+  );
+
+  // Count excerpts per document for the expandable source drawer.
   const docCounts = new Map<string, number>();
   for (const src of sources) {
     docCounts.set(src.document_name, (docCounts.get(src.document_name) || 0) + 1);
   }
   const chunkBreakdown = Array.from(docCounts.entries())
-    .map(([name, count]) => `${name} (${count} ${count === 1 ? "chunk" : "chunks"})`)
+    .map(([name, count]) => `${name} (${count})`)
     .join(" · ");
 
   const scores = sources.map((s) => s.score).filter((n) => Number.isFinite(n));
@@ -60,6 +68,11 @@ export function SourceReferences({
                 description
               </span>
               <span className="font-mono text-mono-sm">{src.document_name}</span>
+              {src.category && src.category !== "general" && (
+                <span className="font-label text-[10px] uppercase tracking-wide text-on-surface-variant">
+                  · {src.category}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -113,8 +126,9 @@ export function SourceReferences({
       {drawerOpen && sources.length > 0 && (
         <div className="rounded-[8px] bg-surface-container border border-outline-variant p-3 flex flex-col gap-1">
           <span className="font-mono text-mono-sm text-on-surface-variant">
-            Retrieved from ChromaDB · top_k={sources.length}
-            {minScore && maxScore ? ` · score ${minScore}–${maxScore}` : ""}
+            {uniqueDocs.length} {uniqueDocs.length === 1 ? "source" : "sources"}
+            {uniqueCategories.length > 0 ? ` · ${uniqueCategories.join(", ")}` : ""}
+            {minScore && maxScore ? ` · relevance ${minScore}–${maxScore}` : ""}
           </span>
           <p className="font-body text-body-sm text-on-surface">
             {chunkBreakdown}
@@ -122,7 +136,7 @@ export function SourceReferences({
           <div className="mt-1 flex flex-col gap-1">
             {sources.map((src, idx) => (
               <div
-                key={`${src.source_path}-${src.chunk_id || idx}`}
+                key={`${src.source_path}-${idx}`}
                 className="flex items-center justify-between gap-2 text-body-sm text-on-surface-variant"
               >
                 <span className="truncate font-mono text-mono-sm">

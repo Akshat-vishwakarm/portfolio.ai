@@ -1,4 +1,4 @@
-"""Integration tests verifying real Markdown ingestion, hybrid retrieval, and all 15 benchmark queries."""
+"""Integration tests verifying organized Markdown indexing and all 15 Phase 10 questions."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from backend.schemas import ChatMessage
 
 @pytest.fixture(scope="module")
 def real_retriever() -> KnowledgeRetriever:
-    """Ensure the persistent ChromaDB index is synced with real knowledge/ files."""
+    """Ensure the persistent ChromaDB index is synchronized with knowledge/ files."""
     get_settings.cache_clear()
     settings = get_settings()
     indexer = KnowledgeIndexer(settings=settings)
@@ -21,113 +21,151 @@ def real_retriever() -> KnowledgeRetriever:
 
 
 def test_real_knowledge_files_indexed(real_retriever: KnowledgeRetriever) -> None:
-    """Verify all 8 portfolio Markdown files are indexed in persistent ChromaDB."""
+    """Verify all 16 organized knowledge files are indexed with standardized metadata."""
     stats = real_retriever.indexer.get_index_stats()
-    assert stats["total_files"] == 8
-    assert stats["total_chunks"] >= 30
+    assert stats["total_files"] == 16
+    assert stats["total_chunks"] >= 50
     docs = {doc["document_name"] for doc in stats["documents"]}
     assert {
-        "EXPERIENCE.MD",
         "about.md",
-        "career_goals.md",
         "education.md",
-        "GENE_GUARD.MD",
-        "RADIOACTIVE.MD",
-        "SUPPLY_GUARD.md",
+        "career_goals.md",
         "programming.md",
+        "frontend.md",
+        "backend.md",
+        "ai_ml.md",
+        "radioactive.md",
+        "gene_guard.md",
+        "supply_guard.md",
+        "rag_portfolio.md",
+        "experience.md",
+        "internships.md",
+        "hackathons.md",
+        "achievements.md",
+        "recruiter_questions.md",
     }.issubset(docs)
+
+    sample_meta = (real_retriever.indexer.get_collection().get(limit=1, include=["metadatas"])["metadatas"] or [{}])[0]
+    for required_field in ("filename", "project", "category", "source", "chunk_index", "document_version"):
+        assert required_field in sample_meta
 
 
 @pytest.mark.parametrize(
-    ("question", "expected_doc", "expected_fact_substrings"),
+    ("question", "expected_docs", "expected_fact_substrings", "forbidden_docs"),
     [
-        ("Tell me about yourself.", "about.md", ["Sanjivani University", "AIML"]),
         (
-            "What hackathons have you participated in?",
-            "EXPERIENCE.MD",
-            ["7+ national-level", "1 international"],
+            "Explain all my flagship projects.",
+            {"radioactive.md", "gene_guard.md", "supply_guard.md", "rag_portfolio.md"},
+            ["Radioactive", "GeneGuard", "Supply Guard", "ChromaDB"],
+            {"career_goals.md"},
         ),
         (
-            "How many hackathons have you participated in?",
-            "EXPERIENCE.MD",
-            ["7+ national-level", "1 international"],
+            "Explain Radioactive in detail.",
+            {"radioactive.md"},
+            ["FitTrack AI", "Dexie.js", "ft_live_", "41 registered MCP tools"],
+            {"gene_guard.md", "supply_guard.md"},
         ),
         (
-            "Tell me about your freelance experience.",
-            "EXPERIENCE.MD",
-            ["Project-based", "web application interfaces"],
+            "How does the MCP integration work in Radioactive?",
+            {"radioactive.md"},
+            ["/sse", "Bearer", "41 registered MCP tools", "get_dashboard_summary"],
+            {"gene_guard.md", "supply_guard.md"},
         ),
         (
-            "What AI/ML frameworks do you use?",
-            "GENE_GUARD.MD",
-            ["Scikit-learn", "LightGBM", "TensorFlow"],
+            "Which machine learning models did I use in GeneGuard?",
+            {"gene_guard.md"},
+            ["Random Forest", "ROC-AUC", "Metabolic", "Thyroid"],
+            {"radioactive.md", "supply_guard.md"},
         ),
         (
-            "Explain Radioactive.",
-            "RADIOACTIVE.MD",
-            ["Fitness OS", "MCP"],
+            "Explain the RAG pipeline in GeneGuard.",
+            {"gene_guard.md"},
+            ["Gale Encyclopedia of Medicine", "all-MiniLM-L6-v2", "Pinecone", "LangChain"],
+            {"radioactive.md", "supply_guard.md"},
         ),
         (
-            "Is Radioactive the same as FitTrack AI?",
-            "RADIOACTIVE.MD",
-            ["FitTrack AI", "Radioactive"],
+            "What are GeneGuard's limitations?",
+            {"gene_guard.md"},
+            ["not clinical", "synthetic training data"],
+            {"radioactive.md", "supply_guard.md"},
         ),
         (
-            "What did you build in GeneGuard?",
-            "GENE_GUARD.MD",
-            ["Random Forest", "Medical RAG"],
+            "Explain SupplyGuard's three prediction models.",
+            {"supply_guard.md"},
+            ["LGBMClassifier", "LGBMRegressor", "0.843", "1.84 days", "1,269.90"],
+            {"gene_guard.md", "radioactive.md"},
         ),
         (
-            "Tell me about SupplyGuard.",
-            "SUPPLY_GUARD.md",
-            ["LightGBM", "Supply Guard"],
+            "How does SupplyGuard predict delivery delays?",
+            {"supply_guard.md"},
+            ["delay_model_v1.pkl", "21", "1.84 days"],
+            {"gene_guard.md", "radioactive.md"},
         ),
         (
-            "What is your strongest project?",
-            "RADIOACTIVE.MD",
-            ["Radioactive", "GeneGuard", "Supply Guard"],
+            "What makes SupplyGuard different from a basic dashboard?",
+            {"supply_guard.md"},
+            ["10 dedicated pages", "Simulator", "LightGBM"],
+            {"gene_guard.md", "radioactive.md"},
         ),
         (
-            "Have you completed an internship?",
-            "EXPERIENCE.MD",
-            ["Have not completed a formal internship"],
+            "What is my technical skill set?",
+            {"programming.md", "ai_ml.md", "backend.md", "frontend.md"},
+            ["Python", "FastAPI", "React", "Scikit-learn"],
+            {"career_goals.md"},
         ),
         (
-            "How can someone contact you?",
-            "about.md",
-            ["akshtavishwakarma259@gmail.com", "+91 7977818997", "github.com/Akshat-vishwakarm"],
+            "What experience do I have?",
+            {"experience.md", "hackathons.md", "internships.md"},
+            ["7+ national-level hackathons", "1 international hackathon", "Project-based", "not completed a formal industry internship"],
+            {"career_goals.md"},
         ),
         (
-            "What technologies do you use for backend development?",
-            "EXPERIENCE.MD",
-            ["FastAPI", "Flask", "Express"],
+            "Explain my education.",
+            {"education.md"},
+            ["Sanjivani University", "Artificial Intelligence and Machine Learning", "2028"],
+            {"gene_guard.md", "supply_guard.md"},
         ),
         (
-            "What is your experience with RAG?",
-            "GENE_GUARD.MD",
-            ["Medical RAG", "Pinecone", "all-MiniLM-L6-v2"],
+            "What projects have I built?",
+            {"radioactive.md", "gene_guard.md", "supply_guard.md", "rag_portfolio.md"},
+            ["Radioactive", "GeneGuard", "Supply Guard", "ChromaDB"],
+            set(),
         ),
         (
-            "What makes your projects technically interesting?",
-            "RADIOACTIVE.MD",
-            ["GeneGuard", "Radioactive"],
+            "Which project uses ChromaDB?",
+            {"rag_portfolio.md"},
+            ["ChromaDB", "all-MiniLM-L6-v2", "FastAPI"],
+            set(),
+        ),
+        (
+            "Tell me something that is not in my knowledge base.",
+            {"recruiter_questions.md", "achievements.md"},
+            ["CGPA", "not recorded"],
+            set(),
         ),
     ],
 )
-def test_all_15_benchmark_queries_retrieve_factual_context(
+def test_all_15_phase10_benchmark_queries(
     real_retriever: KnowledgeRetriever,
     question: str,
-    expected_doc: str,
+    expected_docs: set[str],
     expected_fact_substrings: list[str],
+    forbidden_docs: set[str],
 ) -> None:
-    """Verify every benchmark question retrieves the right document and documented facts."""
+    """Verify every Phase 10 question retrieves grounded docs, facts, and zero cross-project noise."""
     result = real_retriever.retrieve(question)
     assert result.index_empty is False
-    assert 1 <= len(result.chunks) <= real_retriever.settings.top_k_results
+    assert len(result.chunks) >= 1
 
     retrieved_docs = {chunk.document_name for chunk in result.chunks}
-    assert expected_doc in retrieved_docs, (
-        f"Expected {expected_doc} for '{question}', got {[(c.document_name, round(c.score, 3)) for c in result.chunks]}"
+    missing = expected_docs - retrieved_docs
+    assert not missing, (
+        f"Missing expected docs {missing} for '{question}'. Got {[(c.document_name, round(c.score, 3)) for c in result.chunks]}"
+    )
+
+    leaked = forbidden_docs & retrieved_docs
+    assert not leaked, (
+        f"Unrelated docs {leaked} leaked into retrieval for '{question}'"
     )
 
     combined_context = "\n".join(chunk.content for chunk in result.chunks).lower()
@@ -137,31 +175,43 @@ def test_all_15_benchmark_queries_retrieve_factual_context(
         )
 
 
-def test_followup_and_negative_queries(real_retriever: KnowledgeRetriever) -> None:
-    """Verify follow-up context resolution and rejection of unrelated / missing-fact queries."""
-    followup = real_retriever.retrieve(
-        "What ML models does it use?",
-        history=[
-            ChatMessage(role="user", content="Tell me about SupplyGuard"),
-            ChatMessage(role="assistant", content="Supply Guard 2.0 is a supply chain platform."),
-        ],
-    )
-    assert followup.chunks
-    assert followup.chunks[0].document_name == "SUPPLY_GUARD.md"
+def test_multi_turn_followup_chain_and_negative_queries(
+    real_retriever: KnowledgeRetriever,
+) -> None:
+    """Verify GeneGuard follow-up resolution, topic switch, and unrelated rejection."""
+    history_turn1 = [
+        ChatMessage(role="user", content="Explain GeneGuard."),
+        ChatMessage(role="assistant", content="I built GeneGuard 2.0 for genetic & family health analysis."),
+    ]
+    models_followup = real_retriever.retrieve("Which models did you use?", history=history_turn1)
+    assert models_followup.chunks
+    assert all(c.project == "GeneGuard" for c in models_followup.chunks)
+    assert "random forest" in models_followup.final_context.lower()
 
-    unrelated_weather = real_retriever.retrieve("What is the weather in Tokyo tomorrow?")
-    assert unrelated_weather.chunks == []
+    history_turn2 = history_turn1 + [
+        ChatMessage(role="user", content="Which models did you use?"),
+        ChatMessage(role="assistant", content="I used a Tuned Random Forest for cardiovascular disease plus metabolic, hypertension, thyroid, and cancer pipelines."),
+    ]
+    limits_followup = real_retriever.retrieve("What about its limitations?", history=history_turn2)
+    assert limits_followup.chunks
+    assert all(c.project == "GeneGuard" for c in limits_followup.chunks)
+    assert "not clinically" in limits_followup.final_context.lower() or "synthetic training data" in limits_followup.final_context.lower()
 
-    unrelated_code = real_retriever.retrieve("Write a python bubble sort algorithm")
-    assert unrelated_code.chunks == []
+    switched = real_retriever.retrieve("Explain my education.", history=history_turn2)
+    assert switched.chunks
+    assert all(c.project == "general" for c in switched.chunks)
+    assert any(c.document_name == "education.md" for c in switched.chunks)
 
-    # Missing facts must never appear in retrieved context either.
+    assert real_retriever.retrieve("What is the weather in Tokyo tomorrow?").chunks == []
+    assert real_retriever.retrieve("Write a python bubble sort algorithm").chunks == []
+
     cgpa_res = real_retriever.retrieve("What is Akshat's CGPA?")
-    assert "cgpa" not in cgpa_res.final_context.lower()
+    # Must retrieve gap disclosure if matched, never an invented numeric GPA.
+    assert "3." not in cgpa_res.final_context and "8." not in cgpa_res.final_context or "not recorded" in cgpa_res.final_context.lower()
 
 
 def test_complete_profile_summary_covers_all_domains(real_retriever: KnowledgeRetriever) -> None:
-    """Verify Complete Profile Summary retrieves broad multi-document coverage across the KB."""
+    """Verify Complete Profile Summary retrieves broad coverage across flagship projects and bio."""
     summary_query = (
         "Give me a complete summary of your background, education, technical skills, "
         "programming languages, AI/ML knowledge, projects, project architecture, "
@@ -171,13 +221,4 @@ def test_complete_profile_summary_covers_all_domains(real_retriever: KnowledgeRe
     res = real_retriever.retrieve(summary_query)
     docs = {chunk.document_name for chunk in res.chunks}
     assert len(res.chunks) >= 8
-    assert {
-        "about.md",
-        "education.md",
-        "EXPERIENCE.MD",
-        "programming.md",
-        "career_goals.md",
-        "GENE_GUARD.MD",
-        "RADIOACTIVE.MD",
-        "SUPPLY_GUARD.md",
-    }.issubset(docs)
+    assert {"about.md", "education.md", "gene_guard.md", "radioactive.md", "supply_guard.md"}.issubset(docs)

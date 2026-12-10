@@ -42,10 +42,72 @@ class SourceReference(BaseModel):
     """Knowledge document attribution returned alongside generated answers."""
 
     document_name: str
+    filename: str | None = None
     source_path: str
     heading: str
+    category: str = "general"
+    project: str = "general"
     score: float = Field(..., ge=0.0, le=1.0)
-    chunk_id: str | None = None
+
+
+class ApiChatRequest(BaseModel):
+    """Production /api/chat payload supporting session IDs and optional inline history."""
+
+    message: str = Field(..., min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, max_length=128)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=50)
+    debug: bool = False
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Message must not be empty.")
+        return cleaned
+
+
+class ApiChatResponse(BaseModel):
+    """Structured production response payload for POST /api/chat."""
+
+    answer: str
+    conversation_id: str
+    sources: list[SourceReference]
+    retrieval_info: RetrievalInfo
+    debug: RetrievalDebugInfo | None = None
+
+
+class SummaryRequest(BaseModel):
+    """Incoming payload for POST /api/summary."""
+
+    conversation_id: str | None = Field(default=None, max_length=128)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=50)
+
+
+class SummaryResponse(BaseModel):
+    """Conversation summary response payload for POST /api/summary."""
+
+    summary: str
+    conversation_id: str
+    turns_summarized: int
+
+
+class ReadinessChecks(BaseModel):
+    """Individual dependency readiness signals returned by GET /api/ready."""
+
+    vector_db: bool
+    collection_populated: bool
+    gemini_configured: bool
+
+
+class ReadinessResponse(BaseModel):
+    """Production dependency readiness payload for GET /api/ready."""
+
+    ready: bool
+    checks: ReadinessChecks
+    total_chunks: int
+    knowledge_files: int
+    gemini_model: str
 
 
 class RetrievalInfo(BaseModel):

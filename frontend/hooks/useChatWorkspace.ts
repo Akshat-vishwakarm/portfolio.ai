@@ -26,6 +26,7 @@ export function useChatWorkspace() {
   const [promptCount, setPromptCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -101,6 +102,7 @@ export function useChatWorkspace() {
       };
 
       try {
+        submittingRef.current = true;
         await streamChatMessage(
           question,
           historyPayload,
@@ -144,9 +146,9 @@ export function useChatWorkspace() {
         const friendlyError =
           err instanceof ApiRequestError
             ? err.message
-            : "Could not reach the Akshat AI backend. Ensure FastAPI is running on port 8000.";
+            : "Backend service is currently waking up or unreachable. Please retry in a few seconds.";
 
-        if (!(err instanceof ApiRequestError)) {
+        if (!(err instanceof ApiRequestError) || err.status >= 502) {
           setBackendOffline(true);
         }
 
@@ -161,6 +163,7 @@ export function useChatWorkspace() {
         if (abortRef.current === controller) {
           abortRef.current = null;
         }
+        submittingRef.current = false;
         setIsStreaming(false);
       }
     },
@@ -170,7 +173,8 @@ export function useChatWorkspace() {
   const sendMessage = useCallback(
     async (rawQuestion: string) => {
       const question = rawQuestion.trim();
-      if (!question || isStreaming) return;
+      if (!question || isStreaming || submittingRef.current) return;
+      submittingRef.current = true;
 
       const now = new Date().toISOString();
       const userMessage: ChatMessageItem = {
@@ -202,7 +206,8 @@ export function useChatWorkspace() {
 
   const retryMessage = useCallback(
     async (failedAssistantId: string, question: string) => {
-      if (isStreaming) return;
+      if (isStreaming || submittingRef.current) return;
+      submittingRef.current = true;
       const failedIdx = messages.findIndex((m) => m.id === failedAssistantId);
       const priorSlice = failedIdx > 0 ? messages.slice(0, failedIdx - 1) : [];
 

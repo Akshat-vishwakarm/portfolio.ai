@@ -15,7 +15,7 @@ export const STITCH_SUGGESTED_PROMPTS: StitchPromptButton[] = [
     key: "projects",
     label: "My Projects",
     query:
-      "Explain your projects and what you have built, including GeneGuard, Radioactive, and SupplyGuard.",
+      "Explain all my flagship projects: Radioactive, GeneGuard 2.0, Supply Guard 2.0, and RAG Portfolio AI.",
   },
   {
     key: "skills",

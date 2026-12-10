@@ -4,8 +4,9 @@ export interface SourceReference {
   document_name: string;
   source_path: string;
   heading: string;
+  category?: string;
+  project?: string;
   score: number;
-  chunk_id?: string | null;
 }
 
 export interface RetrievalInfo {

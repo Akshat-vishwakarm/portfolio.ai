@@ -18,15 +18,23 @@ def test_core_dependencies_importable() -> None:
 
 
 def test_knowledge_files_preserved() -> None:
-    """Verify all 8 original Markdown files exist under knowledge/ untouched."""
+    """Verify all organized Markdown knowledge files exist under knowledge/."""
     expected_relative_paths = {
-        Path("EXPERIENCE/EXPERIENCE.MD"),
+        Path("achievements/achievements.md"),
+        Path("experience/experience.md"),
+        Path("experience/hackathons.md"),
+        Path("experience/internships.md"),
+        Path("faq/recruiter_questions.md"),
         Path("personal/about.md"),
         Path("personal/career_goals.md"),
         Path("personal/education.md"),
-        Path("projects/GENE_GUARD.MD"),
-        Path("projects/RADIOACTIVE.MD"),
-        Path("projects/SUPPLY_GUARD.md"),
+        Path("projects/gene_guard.md"),
+        Path("projects/radioactive.md"),
+        Path("projects/rag_portfolio.md"),
+        Path("projects/supply_guard.md"),
+        Path("skills/ai_ml.md"),
+        Path("skills/backend.md"),
+        Path("skills/frontend.md"),
         Path("skills/programming.md"),
     }
     knowledge_dir = BASE_DIR / "knowledge"
@@ -50,6 +58,8 @@ def test_settings_defaults_and_paths() -> None:
     assert settings.embedding_model == "all-MiniLM-L6-v2"
     assert settings.gemini_model == "gemini-3.5-flash-lite"
     assert 3 <= settings.top_k_results <= 8
+    assert 0.0 <= settings.gemini_temperature <= 0.6
+    assert settings.chunk_max_tokens >= settings.chunk_target_tokens
     assert "http://localhost:3000" in settings.cors_origins
     assert "http://127.0.0.1:3000" in settings.cors_origins
 
@@ -62,3 +72,22 @@ def test_settings_defaults_and_paths() -> None:
 
     real_key_settings = Settings(GEMINI_API_KEY="AIzaSyTestExampleKey12345")
     assert real_key_settings.is_gemini_configured is True
+
+
+def test_production_cors_and_render_chroma_persist_directory(tmp_path: Path) -> None:
+    """Verify production CORS avoids wildcards/localhost and honors CHROMA_PERSIST_DIRECTORY."""
+    prod = Settings(
+        ENVIRONMENT="production",
+        GEMINI_API_KEY="AIzaProdKey1234567890",
+        CHROMA_PERSIST_DIRECTORY=str(tmp_path / "var" / "data" / "chroma"),
+        FRONTEND_URL="https://portfolio-ai.vercel.app/",
+        ALLOWED_ORIGINS="*, https://custom.akshat.dev ",
+        ALLOWED_ORIGIN_REGEX=r"^https://portfolio-ai-[a-z0-9-]+\.vercel\.app$",
+    )
+    assert prod.is_production is True
+    assert prod.chroma_dir == (tmp_path / "var" / "data" / "chroma").resolve()
+    assert "*" not in prod.cors_origins
+    assert "http://localhost:3000" not in prod.cors_origins
+    assert "https://portfolio-ai.vercel.app" in prod.cors_origins
+    assert "https://custom.akshat.dev" in prod.cors_origins
+    assert prod.cors_origin_regex is not None

@@ -192,3 +192,85 @@ def test_empty_kb_and_followup_retrieval(tmp_path: Path) -> None:
     assert followup_res.index_empty is False
     assert len(followup_res.chunks) >= 1
     assert followup_res.chunks[0].document_name == "RADIOACTIVE.MD"
+    assert followup_res.query_plan is not None
+    assert followup_res.query_plan.followup_resolved is True
+    assert followup_res.query_plan.target_projects == ("Radioactive",)
+
+
+def test_metadata_table_preservation_and_malformed_file_handling(tmp_path: Path) -> None:
+    """Verify required chunk metadata, intact tables, and safe skipping of empty/binary files."""
+    kdir, cdir = _make_temp_dirs(tmp_path)
+    (kdir / "projects").mkdir()
+    (kdir / "projects" / "supply_guard.md").write_text(
+        "# Supply Guard 2.0\n\n## Models\n\n"
+        "| Model | Target | Metric |\n|---|---|---|\n"
+        "| LGBMClassifier | Delay >= 12 | ROC-AUC 0.843 |\n"
+        "| LGBMRegressor | Delay days | MAE 1.84 |\n",
+        encoding="utf-8",
+    )
+    (kdir / "projects" / "empty.md").write_text("---\ntitle: blank\n---\n\n   ", encoding="utf-8")
+    (kdir / "projects" / "corrupt.md").write_bytes(b"bad\x00binary\x00content")
+
+    settings = Settings(
+        KNOWLEDGE_DIR=kdir,
+        CHROMA_DIR=cdir,
+        CHROMA_COLLECTION_NAME=f"meta_{uuid.uuid4().hex[:8]}",
+    )
+    indexer = KnowledgeIndexer(
+        settings=settings,
+        embedder=KeywordTestEmbedder(),
+        chroma_client=chromadb.EphemeralClient(),
+    )
+    stats = indexer.sync()
+    assert stats.files_discovered == 3
+    assert stats.files_added == 1
+    assert stats.total_chunks_indexed == 1
+
+    records = indexer.get_collection().get(include=["metadatas", "documents"])
+    meta = records["metadatas"][0]
+    assert meta["project"] == "SupplyGuard"
+    assert meta["category"] == "projects"
+    assert meta["filename"] == "supply_guard.md"
+    assert meta["source"] == "projects/supply_guard.md"
+    assert meta["chunk_index"] == 0
+    assert len(str(meta["document_version"])) >= 8
+    assert "| LGBMRegressor | Delay days | MAE 1.84 |" in records["documents"][0]
+
+
+def test_topic_switch_resets_followup_project_scope(tmp_path: Path) -> None:
+    """Switching to an explicit topic like education must not inherit an earlier project filter."""
+    kdir, cdir = _make_temp_dirs(tmp_path)
+    (kdir / "projects").mkdir()
+    (kdir / "projects" / "gene_guard.md").write_text(
+        "# GeneGuard 2.0\n\n## Overview\n\nGeneGuard predicts cardiovascular risk using Random Forest.\n",
+        encoding="utf-8",
+    )
+    (kdir / "personal").mkdir()
+    (kdir / "personal" / "education.md").write_text(
+        "# Education\n\nI study B.Tech AIML at Sanjivani University, Kopargaon.\n",
+        encoding="utf-8",
+    )
+
+    settings = Settings(
+        KNOWLEDGE_DIR=kdir,
+        CHROMA_DIR=cdir,
+        CHROMA_COLLECTION_NAME=f"switch_{uuid.uuid4().hex[:8]}",
+        MIN_RELEVANCE_SCORE=0.35,
+    )
+    indexer = KnowledgeIndexer(
+        settings=settings,
+        embedder=KeywordTestEmbedder(),
+        chroma_client=chromadb.EphemeralClient(),
+    )
+    indexer.sync()
+    retriever = KnowledgeRetriever(settings=settings, indexer=indexer)
+
+    history = [
+        ChatMessage(role="user", content="Explain GeneGuard."),
+        ChatMessage(role="assistant", content="I built GeneGuard 2.0 using Random Forest."),
+    ]
+    switched = retriever.retrieve("Explain my education.", history=history)
+    assert switched.query_plan is not None
+    assert switched.query_plan.intent == "education"
+    assert switched.query_plan.followup_resolved is False
+    assert all(c.document_name == "education.md" for c in switched.chunks)

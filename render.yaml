@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: portfolio-ai-backend
+    runtime: python
+    plan: starter
+    region: oregon
+    buildCommand: >-
+      pip install --upgrade pip &&
+      pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt &&
+      python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: chroma-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ENVIRONMENT
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_TIMEOUT_MS
+        value: "35000"
+      - key: GEMINI_MAX_RETRIES
+        value: "3"
+      - key: EMBEDDING_MODEL
+        value: all-MiniLM-L6-v2
+      - key: CHROMA_PERSIST_DIRECTORY
+        value: /var/data/chroma
+      - key: CHROMA_COLLECTION_NAME
+        value: akshat_portfolio
+      - key: BOOTSTRAP_KB_ON_STARTUP
+        value: "true"
+      - key: AUTO_SYNC_ON_QUERY
+        value: "false"
+      - key: ENABLE_DEBUG_MODE
+        value: "false"
+      - key: TOP_K_RESULTS
+        value: "5"
+      - key: MIN_RELEVANCE_SCORE
+        value: "0.26"
+      - key: MAX_CONTEXT_TOKENS
+        value: "2800"
+      - key: FRONTEND_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ALLOWED_ORIGIN_REGEX
+        sync: false

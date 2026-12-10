@@ -10,7 +10,7 @@
 ## Implemented Generative AI, RAG & Agent Stack
 
 - **RAG & Orchestration:** LangChain, Retrieval-Augmented Generation (RAG) architecture, heading-aware Markdown chunking, hybrid cosine + BM25 retrieval
-- **Vector Databases & Embeddings:** ChromaDB (`Portfolio.AI / RAG Portfolio AI`), Pinecone (`GeneGuard 2.0`), Hugging Face, Sentence Transformers (`all-MiniLM-L6-v2` 384-dimensional embeddings), Cosine Similarity semantic search
+- **Vector Databases & Embeddings:** ChromaDB + Google Gemini Embeddings (`gemini-embedding-001` in `Portfolio.AI`), Pinecone + Hugging Face `all-MiniLM-L6-v2` (384-dimensional embeddings in `GeneGuard 2.0`), Cosine Similarity semantic search
 - **LLM APIs & Integrations:** Google Gemini API (`google-genai` SDK for streaming & grounded generation; Gemini meal estimation in Radioactive; output interpretation in GeneGuard 2.0), OpenAI API (used in GeneGuard 2.0's Medical RAG chatbot)
 - **Agent Protocols & Tooling:** Model Context Protocol (MCP) server development (41 query/action tools over SSE + OpenAPI 3.0 in Radioactive)
 

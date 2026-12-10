@@ -6,15 +6,23 @@ from backend.config import BASE_DIR, Settings, get_settings
 
 
 def test_core_dependencies_importable() -> None:
-    """Verify all Stage 2 backend dependencies import cleanly in the .venv."""
+    """Verify all lightweight backend dependencies import cleanly without PyTorch/HF."""
+    import importlib.metadata
+
     import chromadb  # noqa: F401
     import dotenv  # noqa: F401
     import fastapi  # noqa: F401
     from google import genai  # noqa: F401
     import pydantic  # noqa: F401
     import pydantic_settings  # noqa: F401
-    import sentence_transformers  # noqa: F401
     import uvicorn  # noqa: F401
+
+    for removed_dist in ("sentence-transformers", "torch", "transformers"):
+        try:
+            importlib.metadata.version(removed_dist)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        raise AssertionError(f"Heavy local ML package should be removed: {removed_dist}")
 
 
 def test_knowledge_files_preserved() -> None:
@@ -55,8 +63,18 @@ def test_settings_defaults_and_paths() -> None:
 
     assert settings.knowledge_dir == (BASE_DIR / "knowledge").resolve()
     assert settings.chroma_dir == (BASE_DIR / "chroma_db").resolve()
-    assert settings.embedding_model == "all-MiniLM-L6-v2"
+    assert settings.embedding_model == "gemini-embedding-001"
+    assert settings.embedding_dimensionality == 768
     assert settings.gemini_model == "gemini-3.5-flash-lite"
+
+
+def test_legacy_minilm_embedding_model_normalizes_to_gemini(monkeypatch) -> None:
+    """Legacy all-MiniLM-L6-v2 env value maps cleanly to Gemini embeddings."""
+    from backend.config import Settings
+
+    monkeypatch.setenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
+    settings = Settings(_env_file=None)
+    assert settings.embedding_model == "gemini-embedding-001"
     assert 3 <= settings.top_k_results <= 8
     assert 0.0 <= settings.gemini_temperature <= 0.6
     assert settings.chunk_max_tokens >= settings.chunk_target_tokens

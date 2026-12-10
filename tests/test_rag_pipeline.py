@@ -21,6 +21,9 @@ from backend.schemas import ChatMessage
 class KeywordTestEmbedder:
     """Deterministic lightweight vector embedder for fast unit tests without HF downloads."""
 
+    model_name = "keyword-test"
+    dimensionality = 7
+
     _TOPICS = (
         ("geneguard", "gene", "genetic", "cardiovascular", "thyroid", "pinecone", "gale", "medical"),
         ("radioactive", "fitness", "workout", "mcp", "ft_live", "dexie", "firestore", "nutrition"),
@@ -274,3 +277,206 @@ def test_topic_switch_resets_followup_project_scope(tmp_path: Path) -> None:
     assert switched.query_plan.intent == "education"
     assert switched.query_plan.followup_resolved is False
     assert all(c.document_name == "education.md" for c in switched.chunks)
+
+
+def test_gemini_embedder_batching_normalization_and_caching() -> None:
+    """Verify GeminiEmbedder batches documents, L2-normalizes vectors, and caches queries."""
+    from types import SimpleNamespace
+    from backend.embeddings import GeminiEmbedder
+
+    calls: list[tuple[str, int, str]] = []
+
+    class FakeModels:
+        def embed_content(self, model: str, contents, config):
+            items = [contents] if isinstance(contents, str) else list(contents)
+            calls.append((model, len(items), config.task_type))
+            # Return intentionally unnormalized vectors of length 4.
+            embeddings = [
+                SimpleNamespace(values=[3.0, 4.0, 0.0, float(idx)])
+                for idx, _ in enumerate(items)
+            ]
+            return SimpleNamespace(embeddings=embeddings)
+
+    fake_client = SimpleNamespace(models=FakeModels())
+    embedder = GeminiEmbedder(
+        model_name="gemini-embedding-001",
+        dimensionality=4,
+        batch_size=2,
+        client=fake_client,
+    )
+
+    doc_vecs = embedder.embed_documents(["a", "b", "c", "d", "e"])
+    assert len(doc_vecs) == 5
+    for vec in doc_vecs:
+        assert len(vec) == 4
+        norm = sum(x * x for x in vec) ** 0.5
+        assert abs(norm - 1.0) < 1e-6
+
+    q1 = embedder.embed_query("Tell me about GeneGuard")
+    q2 = embedder.embed_query("  tell me   about geneguard  ")
+    assert q1 == q2
+    assert len(q1) == 4
+    assert abs(sum(x * x for x in q1) ** 0.5 - 1.0) < 1e-6
+
+    # 5 docs batched as (2, 2, 1) + 1 uncached query = 4 API calls.
+    assert [c[1] for c in calls] == [2, 2, 1, 1]
+    assert [c[2] for c in calls] == [
+        "RETRIEVAL_DOCUMENT",
+        "RETRIEVAL_DOCUMENT",
+        "RETRIEVAL_DOCUMENT",
+        "RETRIEVAL_QUERY",
+    ]
+
+
+def test_gemini_embedder_retries_transient_and_rejects_auth(monkeypatch) -> None:
+    """Verify transient 503 retries once while 401 fails fast with GeminiConfigError."""
+    from types import SimpleNamespace
+    from google.genai import errors as genai_errors
+    import pytest
+    from backend.embeddings import GeminiEmbedder
+    from backend.errors import GeminiConfigError, GeminiServiceError
+
+    monkeypatch.setattr("backend.embeddings.time.sleep", lambda _s: None)
+
+    attempts = {"count": 0}
+
+    class TransientModels:
+        def embed_content(self, model: str, contents, config):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise genai_errors.APIError(
+                    503,
+                    {"error": {"code": 503, "message": "Service Unavailable", "status": "UNAVAILABLE"}},
+                )
+            return SimpleNamespace(embeddings=[SimpleNamespace(values=[1.0, 0.0, 0.0, 0.0])])
+
+    embedder = GeminiEmbedder(
+        model_name="gemini-embedding-001",
+        dimensionality=4,
+        batch_size=8,
+        max_retries=2,
+        client=SimpleNamespace(models=TransientModels()),
+    )
+    vec = embedder.embed_query("retry test")
+    assert attempts["count"] == 2
+    assert vec == [1.0, 0.0, 0.0, 0.0]
+
+    class AuthErrorModels:
+        def embed_content(self, model: str, contents, config):
+            raise genai_errors.APIError(
+                401,
+                {"error": {"code": 401, "message": "API key not valid", "status": "UNAUTHENTICATED"}},
+            )
+
+    auth_embedder = GeminiEmbedder(
+        model_name="gemini-embedding-001",
+        dimensionality=4,
+        max_retries=3,
+        client=SimpleNamespace(models=AuthErrorModels()),
+    )
+    with pytest.raises(GeminiConfigError):
+        auth_embedder.embed_query("auth test")
+
+    class BadDimModels:
+        def embed_content(self, model: str, contents, config):
+            return SimpleNamespace(embeddings=[SimpleNamespace(values=[1.0, 0.0])])
+
+    bad_dim_embedder = GeminiEmbedder(
+        model_name="gemini-embedding-001",
+        dimensionality=4,
+        max_retries=0,
+        client=SimpleNamespace(models=BadDimModels()),
+    )
+    with pytest.raises(GeminiServiceError):
+        bad_dim_embedder.embed_query("dim mismatch test")
+
+
+def test_gemini_embedding_function_chroma_interface() -> None:
+    """Verify GeminiEmbeddingFunction serializes config safely and wraps embedder cleanly."""
+    from backend.embeddings import GeminiEmbeddingFunction
+
+    ef = GeminiEmbeddingFunction(
+        model_name="gemini-embedding-001",
+        output_dimensionality=7,
+        batch_size=16,
+        embedder=KeywordTestEmbedder(),
+    )
+    assert ef.name() == "gemini_embedding"
+    assert ef.default_space() == "cosine"
+    assert "cosine" in ef.supported_spaces()
+    cfg = ef.get_config()
+    assert cfg == {
+        "model_name": "gemini-embedding-001",
+        "output_dimensionality": 7,
+        "batch_size": 16,
+    }
+    restored = GeminiEmbeddingFunction.build_from_config(cfg)
+    assert restored.model_name == "gemini-embedding-001"
+    assert restored.output_dimensionality == 7
+    assert len(ef(["GeneGuard thyroid diagnosis"])[0]) == 7
+    assert len(ef.embed_query(["GeneGuard"])[0]) == 7
+
+
+def test_indexer_rebuilds_when_embedding_model_or_dim_changes(tmp_path: Path) -> None:
+    """Ensure changing embedding model/dimensionality rebuilds Chroma instead of mixing vectors."""
+
+    class Embedder128:
+        model_name = "mock-embed-v1"
+        dimensionality = 128
+
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0] + [0.0] * 127 for _ in texts]
+
+        def embed_query(self, query: str) -> list[float]:
+            return [1.0] + [0.0] * 127
+
+    class Embedder256:
+        model_name = "mock-embed-v2"
+        dimensionality = 256
+
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0] + [0.0] * 255 for _ in texts]
+
+        def embed_query(self, query: str) -> list[float]:
+            return [1.0] + [0.0] * 255
+
+    kdir, cdir = _make_temp_dirs(tmp_path)
+    (kdir / "projects").mkdir(parents=True, exist_ok=True)
+    (kdir / "projects" / "gene_guard.md").write_text(
+        "# GeneGuard 2.0\n\nI built GeneGuard for medical prediction.\n",
+        encoding="utf-8",
+    )
+
+    col_name = f"reembed_{uuid.uuid4().hex[:8]}"
+    shared_client = chromadb.EphemeralClient()
+
+    s1 = Settings(
+        KNOWLEDGE_DIR=kdir,
+        CHROMA_DIR=cdir,
+        CHROMA_COLLECTION_NAME=col_name,
+        EMBEDDING_MODEL="mock-embed-v1",
+        EMBEDDING_DIMENSIONALITY=128,
+    )
+    idx1 = KnowledgeIndexer(settings=s1, embedder=Embedder128(), chroma_client=shared_client)
+    res1 = idx1.sync()
+    assert res1.total_chunks_indexed >= 1
+    assert res1.files_added == 1
+    assert idx1.get_collection().metadata["embedding_model"] == "mock-embed-v1"
+
+    s2 = Settings(
+        KNOWLEDGE_DIR=kdir,
+        CHROMA_DIR=cdir,
+        CHROMA_COLLECTION_NAME=col_name,
+        EMBEDDING_MODEL="mock-embed-v2",
+        EMBEDDING_DIMENSIONALITY=256,
+    )
+    idx2 = KnowledgeIndexer(settings=s2, embedder=Embedder256(), chroma_client=shared_client)
+    res2 = idx2.sync()
+    assert res2.files_added == 1
+    assert res2.files_unchanged == 0
+    assert res2.total_chunks_indexed >= 1
+    col2 = idx2.get_collection()
+    assert col2.metadata["embedding_model"] == "mock-embed-v2"
+    assert int(col2.metadata["embedding_dimensionality"]) == 256
+    peeked = col2.peek(limit=1)
+    assert len(peeked["embeddings"][0]) == 256

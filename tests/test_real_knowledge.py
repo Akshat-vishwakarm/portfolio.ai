@@ -134,7 +134,7 @@ def test_real_knowledge_files_indexed(real_retriever: KnowledgeRetriever) -> Non
         (
             "Which project uses ChromaDB?",
             {"rag_portfolio.md"},
-            ["ChromaDB", "all-MiniLM-L6-v2", "FastAPI"],
+            ["ChromaDB", "gemini-embedding-001", "FastAPI"],
             set(),
         ),
         (

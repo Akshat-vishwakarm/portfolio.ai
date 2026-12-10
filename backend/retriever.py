@@ -11,7 +11,8 @@ import math
 import re
 
 from backend.config import Settings, get_settings
-from backend.ingest import KnowledgeIndexer, TextEmbedder
+from backend.embeddings import TextEmbedder
+from backend.ingest import KnowledgeIndexer
 from backend.prompts import PromptChunk, format_retrieved_context
 from backend.schemas import ChatMessage, DebugChunkScore, SourceReference
 from backend.utils import estimate_tokens
@@ -168,7 +169,7 @@ _ALIAS_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(r"\b(?:chromadb|chroma\s*db)\b", re.IGNORECASE),
-        "RAG Portfolio AI Akshat AI Portfolio.AI ChromaDB all-MiniLM-L6-v2 persistent vector store",
+        "RAG Portfolio AI Akshat AI Portfolio.AI ChromaDB gemini-embedding-001 Gemini embeddings vector store",
     ),
     (
         re.compile(r"\b(?:burger\s+lab)\b", re.IGNORECASE),
@@ -714,17 +715,14 @@ class KnowledgeRetriever:
             return []
 
         n_vec = min(candidate_limit, len(all_ids))
-        query_variants = [plan.effective_query]
-        if plan.alias_expansion and plan.alias_expansion != plan.effective_query:
-            query_variants.append(plan.alias_expansion)
-
-        vector_hits: dict[str, tuple[str, dict, float]] = {}
-        for variant in query_variants:
-            hits = self._query_collection_vectors(variant, n_results=n_vec, where=where)
-            for cid, (doc_text, meta, sim) in hits.items():
-                existing = vector_hits.get(cid)
-                if existing is None or sim > existing[2]:
-                    vector_hits[cid] = (doc_text, meta, sim)
+        query_to_embed = (
+            plan.alias_expansion
+            if (plan.alias_expansion and plan.alias_expansion != plan.effective_query)
+            else plan.effective_query
+        )
+        vector_hits = self._query_collection_vectors(
+            query_to_embed, n_results=n_vec, where=where
+        )
 
         bm25_scores = self._compute_bm25_scores(
             primary_query=plan.effective_query,
@@ -735,6 +733,11 @@ class KnowledgeRetriever:
         )
 
         # Slightly boost documents directly matching intended category or project metadata.
+        is_gemini_embedder = "gemini-embedding" in str(
+            getattr(self.indexer.embedder, "model_name", self.settings.embedding_model)
+        ).lower()
+        min_vec_gate = 0.55 if is_gemini_embedder else 0.20
+
         candidates: list[RetrievedChunk] = []
         for cid, doc_text, meta in zip(all_ids, all_docs, all_metas):
             meta_dict = meta or {}
@@ -770,7 +773,7 @@ class KnowledgeRetriever:
                             lexical_score=l_score,
                         )
                     )
-            elif combined >= threshold and v_score >= 0.20:
+            elif combined >= threshold and v_score >= min_vec_gate:
                 candidates.append(
                     RetrievedChunk(
                         chunk_id=cid,
@@ -936,7 +939,10 @@ class KnowledgeRetriever:
             # Relative score-gap pruning to keep unrelated low-scoring tail noise out of context & citations.
             if candidates and not plan.is_summary and plan.intent != "all_projects":
                 top_score = candidates[0].score
-                if top_score >= 0.45:
+                if top_score >= 0.55:
+                    relative_floor = max(threshold, top_score * 0.72)
+                    candidates = [c for c in candidates if c.score >= relative_floor]
+                elif top_score >= 0.45:
                     relative_floor = max(threshold, top_score * 0.56)
                     candidates = [c for c in candidates if c.score >= relative_floor]
 
@@ -957,25 +963,33 @@ class KnowledgeRetriever:
                         )
                         proj_ids = [str(cid) for cid in (proj_records.get("ids") or [])]
                         if proj_ids:
-                            proj_pool = self._rank_candidates(
-                                plan=QueryPlan(
-                                    raw_query=proj,
-                                    effective_query=f"{proj} overview architecture features stack",
-                                    rewritten_query=plan.rewritten_query,
-                                    intent="all_projects",
-                                    target_projects=(proj,),
-                                    target_categories=("projects",),
-                                    alias_expansion=None,
-                                    is_summary=False,
-                                    followup_resolved=False,
+                            # Reuse the already-cached query embedding without making new API calls.
+                            proj_hits = self._query_collection_vectors(
+                                query_to_embed := (
+                                    plan.alias_expansion
+                                    if (plan.alias_expansion and plan.alias_expansion != plan.effective_query)
+                                    else plan.effective_query
                                 ),
-                                all_ids=proj_ids,
-                                all_docs=[str(d or "") for d in (proj_records.get("documents") or [])],
-                                all_metas=[dict(m or {}) for m in (proj_records.get("metadatas") or [])],
+                                n_results=min(8, len(proj_ids)),
                                 where={"project": proj},
-                                candidate_limit=min(8, len(proj_ids)),
-                                threshold=0.0,
                             )
+                            proj_pool = [
+                                RetrievedChunk(
+                                    chunk_id=cid,
+                                    source_path=str((meta or {}).get("source_path", "unknown")),
+                                    document_name=str((meta or {}).get("document_name", "unknown")),
+                                    doc_title=str((meta or {}).get("doc_title", "")),
+                                    project=str((meta or {}).get("project", proj)),
+                                    category=str((meta or {}).get("category", "projects")),
+                                    heading=str((meta or {}).get("heading", "")),
+                                    chunk_index=int((meta or {}).get("chunk_index", 0)),
+                                    content=doc_text,
+                                    score=sim,
+                                    vector_score=sim,
+                                    lexical_score=0.0,
+                                )
+                                for cid, (doc_text, meta, sim) in proj_hits.items()
+                            ]
                     # Prefer chunk_index == 0 / Overview chunk first within each project pool.
                     proj_pool.sort(
                         key=lambda ch: (

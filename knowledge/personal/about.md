@@ -28,7 +28,7 @@ Some projects I've built:
 - **Radioactive (FitTrack AI):** An AI-powered Personal Fitness OS combining workout/nutrition/habit tracking, Firebase/Dexie sync, Personal API Tokens, and a 41-tool ChatGPT MCP server.
 - **GeneGuard 2.0:** An experimental AI/ML healthcare platform focused on disease-specific prediction pipelines, Family Risk Engine, OCR report extraction, and Pinecone Medical RAG.
 - **Supply Guard 2.0:** An AI/ML supply chain risk control tower built with three LightGBM models, 21 engineered features, network ripple scoring, and an interactive scenario simulator.
-- **RAG Portfolio AI (Akshat AI / Portfolio.AI):** My personal AI portfolio chatbot built with FastAPI, local `all-MiniLM-L6-v2` embeddings, persistent ChromaDB, Google Gemini API, and Next.js.
+- **RAG Portfolio AI (Akshat AI / Portfolio.AI):** My personal AI portfolio chatbot built with FastAPI, Google Gemini Embeddings (`gemini-embedding-001`), persistent ChromaDB, Google Gemini API, and Next.js.
 - **The Burger Lab:** A creative frontend project focused on interactive UI, animations and visual experiences.
 
 I also enjoy participating in hackathons, exploring new tools and collaborating on interesting ideas.

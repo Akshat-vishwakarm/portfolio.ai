@@ -4,20 +4,18 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from functools import lru_cache
 import json
 import logging
 import re
 import threading
 import time
 from pathlib import Path
-from typing import Protocol
 
 import chromadb
 from chromadb.api.models.Collection import Collection
-from sentence_transformers import SentenceTransformer
 
 from backend.config import Settings, get_settings
+from backend.embeddings import GeminiEmbedder, TextEmbedder
 from backend.utils import (
     clean_markdown,
     compute_sha256,
@@ -31,7 +29,6 @@ logger = logging.getLogger("akshat_ai.ingest")
 _HEADING_PATTERN = re.compile(r"^(#{1,4})\s+(.+?)\s*$")
 _FENCE_PATTERN = re.compile(r"^(`{3,}|~{3,})")
 _FRONTMATTER_PATTERN = re.compile(r"^\s*---\s*\n[\s\S]*?\n---\s*(?:\n|$)")
-_EMBEDDING_SAFE_WORDS = 205  # Keeps chunk representation inside MiniLM's 256-wordpiece window.
 
 _CANONICAL_PROJECTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:gene_?guard)", re.IGNORECASE), "GeneGuard"),
@@ -39,54 +36,6 @@ _CANONICAL_PROJECTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:supply_?guard)", re.IGNORECASE), "SupplyGuard"),
     (re.compile(r"(?:rag_?portfolio|portfolio\.?ai|akshat_?ai)", re.IGNORECASE), "RAG Portfolio AI"),
 )
-
-
-class TextEmbedder(Protocol):
-    """Protocol for text embedding providers (enables clean testing)."""
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        """Embed document chunks into normalized vector representations."""
-        ...
-
-    def embed_query(self, query: str) -> list[float]:
-        """Embed a single user query into a normalized vector representation."""
-        ...
-
-
-class SentenceTransformerEmbedder:
-    """Local SentenceTransformer embedder using all-MiniLM-L6-v2 (local-cache first)."""
-
-    def __init__(self, model_name: str) -> None:
-        self.model_name = model_name
-        try:
-            self._model = SentenceTransformer(model_name, local_files_only=True)
-        except Exception:
-            logger.info("Local cache miss for embedding model '%s'; fetching from Hugging Face.", model_name)
-            self._model = SentenceTransformer(model_name)
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        if not texts:
-            return []
-        vectors = self._model.encode(
-            texts,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-        return [vec.tolist() for vec in vectors]
-
-    def embed_query(self, query: str) -> list[float]:
-        vector = self._model.encode(
-            query,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-        return vector.tolist()
-
-
-@lru_cache(maxsize=4)
-def get_embedder(model_name: str = "all-MiniLM-L6-v2") -> SentenceTransformerEmbedder:
-    """Load and cache the local SentenceTransformer model once per process."""
-    return SentenceTransformerEmbedder(model_name)
 
 
 def infer_project_and_category(source_path: str, doc_title: str) -> tuple[str, str]:
@@ -385,24 +334,13 @@ def _build_embedding_text(
     heading: str,
     body: str,
 ) -> str:
-    """Create a MiniLM-window-aligned string capturing heading and full key concepts."""
+    """Create full semantic embedding text preserving project, category, and section cues."""
     prefix = (
         f"Project: {project} | "
         if project != "general"
         else ""
     ) + f"Title: {doc_title} | Category: {category} | Section: {heading}"
-    prefix_words = prefix.split()
-    body_words = body.split()
-    max_body_words = max(80, _EMBEDDING_SAFE_WORDS - len(prefix_words))
-
-    if len(body_words) <= max_body_words:
-        return f"{prefix}\n\n{body}"
-
-    # Keep leading ~75% and trailing ~25% when a cohesive chunk exceeds MiniLM's 256-token window.
-    head_count = int(max_body_words * 0.75)
-    tail_count = max_body_words - head_count
-    compact_body = " ".join(body_words[:head_count]) + " ... " + " ".join(body_words[-tail_count:])
-    return f"{prefix}\n\n{compact_body}"
+    return f"{prefix}\n\n{body}"
 
 
 def chunk_markdown_document(
@@ -599,12 +537,51 @@ class KnowledgeIndexer:
             self._last_snapshot = self._snapshot_knowledge_dir()
             return stats
 
+    def _active_embedding_meta(self) -> tuple[str, int]:
+        """Return active embedding model identifier and vector dimensionality."""
+        model = getattr(self._embedder, "model_name", None) or self.settings.embedding_model
+        dim = getattr(self._embedder, "dimensionality", None) or self.settings.embedding_dimensionality
+        return str(model), int(dim)
+
+    def _collection_matches_active_embedder(self, collection: Collection) -> bool:
+        """Return True iff collection vectors match active embedding model & dimension."""
+        count = collection.count()
+        if count == 0:
+            return True
+
+        active_model, active_dim = self._active_embedding_meta()
+        meta = collection.metadata or {}
+        stored_model = meta.get("embedding_model")
+        stored_dim = meta.get("embedding_dimensionality")
+
+        if stored_model != active_model or (stored_dim is not None and int(stored_dim) != active_dim):
+            logger.warning(
+                "Collection embedding metadata mismatch (stored=%s/%s vs active=%s/%s); re-indexing required.",
+                stored_model,
+                stored_dim,
+                active_model,
+                active_dim,
+            )
+            return False
+
+        peek = collection.peek(limit=1)
+        peek_vecs = peek.get("embeddings")
+        if peek_vecs is not None and len(peek_vecs) > 0 and len(peek_vecs[0]) != active_dim:
+            logger.warning(
+                "Stored vector dimension %d mismatches expected %d; re-indexing required.",
+                len(peek_vecs[0]),
+                active_dim,
+            )
+            return False
+
+        return True
+
     def bootstrap_if_empty(self) -> IngestStats | None:
-        """Populate ChromaDB once on startup ONLY when the persisted collection is empty."""
+        """Seed ChromaDB from repository Markdown when empty or embedding model changed."""
         with self._chroma_lock:
             collection = self.get_collection()
             existing_count = collection.count()
-            if existing_count > 0:
+            if existing_count > 0 and self._collection_matches_active_embedder(collection):
                 logger.info(
                     "Existing ChromaDB collection '%s' already has %d chunks; preserving data.",
                     self.settings.chroma_collection_name,
@@ -612,25 +589,39 @@ class KnowledgeIndexer:
                 )
                 self._last_snapshot = self._snapshot_knowledge_dir()
                 return None
+
+            needs_rebuild = existing_count > 0
             logger.info(
-                "ChromaDB collection '%s' is empty at '%s'; running initial knowledge ingestion.",
+                "Bootstrapping ChromaDB collection '%s' at '%s' (rebuild=%s).",
                 self.settings.chroma_collection_name,
                 self.settings.chroma_dir,
+                needs_rebuild,
             )
-            return self.sync(force_rebuild=False)
+            return self.sync(force_rebuild=needs_rebuild)
 
     @property
     def embedder(self) -> TextEmbedder:
         if self._embedder is None:
-            self._embedder = get_embedder(self.settings.embedding_model)
+            self._embedder = GeminiEmbedder(
+                model_name=self.settings.embedding_model,
+                dimensionality=self.settings.embedding_dimensionality,
+                batch_size=self.settings.embedding_batch_size,
+                settings=self.settings,
+            )
         return self._embedder
 
     def get_collection(self) -> Collection:
-        """Return or create the cosine-similarity ChromaDB collection."""
+        """Return or create the cosine-similarity ChromaDB collection without default ONNX."""
+        active_model, active_dim = self._active_embedding_meta()
         with self._chroma_lock:
             return self.client.get_or_create_collection(
                 name=self.settings.chroma_collection_name,
-                metadata={"hnsw:space": "cosine"},
+                metadata={
+                    "hnsw:space": "cosine",
+                    "embedding_model": active_model,
+                    "embedding_dimensionality": active_dim,
+                },
+                embedding_function=None,
             )
 
     def sync(self, force_rebuild: bool = False) -> IngestStats:
@@ -638,6 +629,11 @@ class KnowledgeIndexer:
         start = time.perf_counter()
 
         with self._chroma_lock:
+            if not force_rebuild:
+                existing_col = self.get_collection()
+                if not self._collection_matches_active_embedder(existing_col):
+                    force_rebuild = True
+
             if force_rebuild:
                 logger.info("Rebuilding ChromaDB collection '%s'", self.settings.chroma_collection_name)
                 try:

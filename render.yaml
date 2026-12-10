@@ -2,19 +2,12 @@ services:
   - type: web
     name: portfolio-ai-backend
     runtime: python
-    plan: starter
+    plan: free
     region: oregon
-    buildCommand: >-
-      pip install --upgrade pip &&
-      pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt &&
-      python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     autoDeploy: true
-    disk:
-      name: chroma-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
@@ -31,9 +24,13 @@ services:
       - key: GEMINI_MAX_RETRIES
         value: "3"
       - key: EMBEDDING_MODEL
-        value: all-MiniLM-L6-v2
+        value: gemini-embedding-001
+      - key: EMBEDDING_DIMENSIONALITY
+        value: "768"
+      - key: EMBEDDING_BATCH_SIZE
+        value: "32"
       - key: CHROMA_PERSIST_DIRECTORY
-        value: /var/data/chroma
+        value: /tmp/chroma_db
       - key: CHROMA_COLLECTION_NAME
         value: akshat_portfolio
       - key: BOOTSTRAP_KB_ON_STARTUP
@@ -45,7 +42,7 @@ services:
       - key: TOP_K_RESULTS
         value: "5"
       - key: MIN_RELEVANCE_SCORE
-        value: "0.26"
+        value: "0.28"
       - key: MAX_CONTEXT_TOKENS
         value: "2800"
       - key: FRONTEND_URL

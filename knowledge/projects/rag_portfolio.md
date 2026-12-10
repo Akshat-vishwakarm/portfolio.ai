@@ -18,9 +18,9 @@ Static portfolio websites force recruiters and engineers to skim fixed bullet li
    - Recursively discovers `.md`/`.MD` files across nested folders (`personal/`, `skills/`, `projects/`, `experience/`, `achievements/`, `faq/`).
    - Performs heading-aware Markdown chunking (preserving fenced code blocks and Markdown tables) with configurable token targets and overlap.
    - Enriches every chunk with structured metadata (`filename`, `project`, `category`, `source`, `heading`, `chunk_index`, `document_version`, `file_hash`).
-2. **Local Embeddings & Persistent ChromaDB (`chroma_db/`):**
-   - Generates **384-dimensional** normalized sentence embeddings locally using Sentence Transformers **`all-MiniLM-L6-v2`** (zero paid embedding API required).
-   - Stores vectors in **persistent local ChromaDB** (`hnsw:space: cosine`).
+2. **Gemini Embeddings & ChromaDB (`chroma_db/`):**
+   - Generates **768-dimensional** L2-normalized semantic embeddings via Google Gemini Embeddings (**`gemini-embedding-001`** with `RETRIEVAL_DOCUMENT` and `RETRIEVAL_QUERY` task types) using the `google-genai` SDK — avoiding heavy local PyTorch/CUDA weights to stay comfortably within Render Free's 512 MB RAM limit.
+   - Stores vectors in **ChromaDB** (`hnsw:space: cosine`) with embedding model & dimensionality tracked in collection metadata so incompatible vector spaces never mix.
    - Supports **SHA-256 incremental synchronization**: detects added, edited, and deleted files, purges stale chunks cleanly before re-indexing, and skips unchanged documents on startup.
 3. **Query Understanding & Hybrid Retrieval (`backend/retriever.py`):**
    - Analyzes user intent before vector lookup (`project_specific`, `all_projects`, `skills`, `experience`, `education`, `contact`, `general`), expanding known aliases (e.g., `FitTrack AI` <-> `Radioactive`) and propagating active conversation topics for follow-up questions (`it`, `its limitations`, `those models`).
@@ -39,13 +39,13 @@ Static portfolio websites force recruiters and engineers to skim fixed bullet li
 
 ## 3. Technology Stack
 
-- **AI & RAG:** Python, Sentence Transformers (`all-MiniLM-L6-v2`), **ChromaDB**, hybrid cosine + BM25 retrieval, Google Gemini API (`google-genai`)
+- **AI & RAG:** Python, Google Gemini Embeddings (`gemini-embedding-001`), **ChromaDB**, hybrid cosine + BM25 retrieval, Google Gemini API (`google-genai`)
 - **Backend:** FastAPI, Pydantic v2, Uvicorn, pytest test suite
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS v4, Framer Motion
 
 ## 4. Technical Challenges & Engineering Decisions
 
-- Preventing `all-MiniLM-L6-v2`'s 256-wordpiece sequence limit from silently truncating longer architectural explanations.
+- Fitting cleanly inside Render Free's 512 MB RAM budget by replacing heavy local PyTorch/`sentence-transformers` model weights with batched `gemini-embedding-001` API calls and preventing ChromaDB from initializing its default ONNX model.
 - Avoiding cross-project retrieval contamination (e.g., leaking SupplyGuard/GeneGuard/career-goal learning lists into unrelated project or skill questions).
 - Tracking modified and deleted Markdown files incrementally via SHA-256 content hashes without rebuilding unchanged vectors on every restart.
 - Resolving multi-turn follow-up pronouns (`"it"`, `"those models"`, `"its limitations"`) while resetting context cleanly when the visitor switches topics.

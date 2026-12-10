@@ -39,8 +39,16 @@ class Settings(BaseSettings):
         default=3, ge=0, le=5, alias="GEMINI_MAX_RETRIES"
     )
 
-    # Local embeddings and ChromaDB persistent storage
-    embedding_model: str = Field(default="all-MiniLM-L6-v2", alias="EMBEDDING_MODEL")
+    # Embeddings (Gemini Embedding API — zero local PyTorch/transformers footprint) and ChromaDB storage
+    embedding_model: str = Field(
+        default="gemini-embedding-001", alias="EMBEDDING_MODEL"
+    )
+    embedding_dimensionality: int = Field(
+        default=768, ge=128, le=3072, alias="EMBEDDING_DIMENSIONALITY"
+    )
+    embedding_batch_size: int = Field(
+        default=32, ge=1, le=100, alias="EMBEDDING_BATCH_SIZE"
+    )
     knowledge_dir: Path = Field(default=BASE_DIR / "knowledge", alias="KNOWLEDGE_DIR")
     chroma_dir: Path = Field(
         default=BASE_DIR / "chroma_db",
@@ -52,13 +60,13 @@ class Settings(BaseSettings):
 
     # Chunking and retrieval tuning
     chunk_target_tokens: int = Field(
-        default=320, ge=150, le=800, alias="CHUNK_TARGET_TOKENS"
+        default=420, ge=150, le=800, alias="CHUNK_TARGET_TOKENS"
     )
     chunk_max_tokens: int = Field(
-        default=480, ge=200, le=1000, alias="CHUNK_MAX_TOKENS"
+        default=600, ge=200, le=1000, alias="CHUNK_MAX_TOKENS"
     )
     chunk_overlap_tokens: int = Field(
-        default=85, ge=0, le=200, alias="CHUNK_OVERLAP_TOKENS"
+        default=90, ge=0, le=200, alias="CHUNK_OVERLAP_TOKENS"
     )
     top_k_results: int = Field(default=5, ge=1, le=12, alias="TOP_K_RESULTS")
     min_relevance_score: float = Field(
@@ -111,6 +119,18 @@ class Settings(BaseSettings):
     def strip_model_name(cls, value: str) -> str:
         """Trim accidental whitespace around model name."""
         return str(value).strip() or "gemini-3.5-flash-lite"
+
+    @field_validator("embedding_model", mode="before")
+    @classmethod
+    def normalize_embedding_model(cls, value: str) -> str:
+        """Trim whitespace and cleanly upgrade legacy local MiniLM env settings to Gemini."""
+        cleaned = str(value).strip()
+        if not cleaned or cleaned.lower() in (
+            "all-minilm-l6-v2",
+            "sentence-transformers/all-minilm-l6-v2",
+        ):
+            return "gemini-embedding-001"
+        return cleaned
 
     @property
     def is_production(self) -> bool:

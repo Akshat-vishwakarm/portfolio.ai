@@ -11,7 +11,7 @@ My hands-on engineering experience comes from independent AI/ML and full-stack p
   - **Radioactive (FitTrack AI)** — AI-powered Personal Fitness OS with cloud sync, REST APIs, Personal API Tokens, and a 41-tool ChatGPT MCP Server.
   - **GeneGuard 2.0** — Disease-specific ML health analysis platform combining Random Forest / multi-disease pipelines, Family Risk Engine, medical report OCR extraction, and a Medical RAG chatbot (Pinecone + LangChain).
   - **Supply Guard 2.0** — Enterprise-style Supply Chain Control Tower powered by three LightGBM predictive models, 21 engineered features, network ripple scoring, and scenario simulation.
-  - **RAG Portfolio AI (Akshat AI / Portfolio.AI)** — Retrieval-Augmented Generation personal portfolio chatbot built with FastAPI, ChromaDB, Sentence Transformers (`all-MiniLM-L6-v2`), Google Gemini API, and Next.js.
+  - **RAG Portfolio AI (Akshat AI / Portfolio.AI)** — Retrieval-Augmented Generation personal portfolio chatbot built with FastAPI, ChromaDB, Google Gemini Embeddings (`gemini-embedding-001`), Google Gemini API, and Next.js.
 
 ## Project-Based Freelance Development | Web & AI Solutions
 

@@ -22,7 +22,7 @@ const ARCHITECTURE_STEPS = [
   {
     step: "3. Embedding Generation",
     detail:
-      "Encodes text locally into semantic vectors using Sentence Transformers (all-MiniLM-L6-v2).",
+      "Encodes text into 768-dimensional semantic vectors using Google Gemini Embeddings (gemini-embedding-001).",
   },
   {
     step: "4. Vector Search",

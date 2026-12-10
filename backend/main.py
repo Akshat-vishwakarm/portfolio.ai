@@ -357,7 +357,29 @@ def create_app(
         active_indexer: KnowledgeIndexer = app.state.indexer
 
         async with app.state.ingest_lock:
-            result = await run_in_threadpool(active_indexer.sync, rebuild)
+            try:
+                result = await run_in_threadpool(active_indexer.sync, rebuild)
+            except GeminiConfigError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=str(exc),
+                ) from exc
+            except GeminiQuotaError as exc:
+                headers = (
+                    {"Retry-After": str(exc.retry_after_seconds)}
+                    if exc.retry_after_seconds
+                    else None
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=str(exc),
+                    headers=headers,
+                ) from exc
+            except GeminiServiceError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=str(exc),
+                ) from exc
 
         return IngestResponse(
             files_discovered=result.files_discovered,
@@ -438,11 +460,34 @@ def create_app(
                 fallback_triggered=False,
             )
 
-        retrieval = await run_in_threadpool(
-            active_retriever.retrieve,
-            question,
-            history,
-        )
+        try:
+            retrieval = await run_in_threadpool(
+                active_retriever.retrieve,
+                question,
+                history,
+            )
+        except GeminiConfigError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
+        except GeminiQuotaError as exc:
+            if exc.retry_after_seconds:
+                response.headers["Retry-After"] = str(exc.retry_after_seconds)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=str(exc),
+                headers=(
+                    {"Retry-After": str(exc.retry_after_seconds)}
+                    if exc.retry_after_seconds
+                    else None
+                ),
+            ) from exc
+        except GeminiServiceError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            ) from exc
 
         debug_info = _build_debug_info(question, retrieval, current_settings)
         if debug_info is not None:
@@ -647,11 +692,35 @@ def create_app(
                 )
                 return
 
-            retrieval = await run_in_threadpool(
-                active_retriever.retrieve,
-                payload.question,
-                payload.history,
-            )
+            try:
+                retrieval = await run_in_threadpool(
+                    active_retriever.retrieve,
+                    payload.question,
+                    payload.history,
+                )
+            except GeminiConfigError as exc:
+                yield _sse_event("error", {"detail": str(exc), "code": 503})
+                return
+            except GeminiQuotaError as exc:
+                yield _sse_event(
+                    "error",
+                    {
+                        "detail": str(exc),
+                        "code": 429,
+                        "retry_after": exc.retry_after_seconds,
+                    },
+                )
+                return
+            except GeminiServiceError as exc:
+                yield _sse_event("error", {"detail": str(exc), "code": 502})
+                return
+            except Exception as exc:
+                logger.error("Retrieval failure: %s", sanitize_error_message(str(exc)))
+                yield _sse_event(
+                    "error",
+                    {"detail": "Unexpected retrieval error.", "code": 500},
+                )
+                return
 
             if retrieval.index_empty or not retrieval.chunks:
                 fallback_text = (

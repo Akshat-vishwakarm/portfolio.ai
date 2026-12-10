@@ -16,7 +16,7 @@ FastAPI Backend (@ :8000)
    │    ├── Entity/Project Detection (Radioactive, GeneGuard, SupplyGuard, RAG Portfolio AI)
    │    ├── Follow-Up Context Resolution ("it", "those models", "its limitations")
    │    └── Topic-Switch Guard & Alias Expansion
-   ├── Scoped Hybrid Retriever ──► SentenceTransformer (all-MiniLM-L6-v2, local-cache first)
+   ├── Scoped Hybrid Retriever ──► Google Gemini Embeddings (gemini-embedding-001, 768D)
    │                            └── Metadata-filtered ChromaDB cosine search (chroma_db/)
    │                            └── BM25 lexical scoring + heading weighting + score-gap pruning
    ├── First-Person Digital-Twin System Prompt (factual rules + anti-hallucination)
@@ -28,8 +28,8 @@ FastAPI Backend (@ :8000)
 ## 2. Technology Stack
 
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS v4, Lucide React, Framer Motion, React Markdown (`remark-gfm`)
-- **Backend:** Python 3.14, FastAPI, Pydantic v2, Uvicorn
-- **Vector Store & Embeddings:** ChromaDB (local persistent storage) + Sentence Transformers (`all-MiniLM-L6-v2`)
+- **Backend:** Python 3.12+ / 3.14, FastAPI, Pydantic v2, Uvicorn
+- **Vector Store & Embeddings:** ChromaDB (local/ephemeral storage) + Google Gemini Embeddings (`gemini-embedding-001` via `google-genai`, zero PyTorch RAM overhead)
 - **LLM Generation:** Google Gemini API via the official `google-genai` Python SDK
 
 ---
@@ -64,6 +64,8 @@ damn/
 ├── backend/
 │   ├── __init__.py
 │   ├── config.py               # Pydantic settings & centralized chunking/LLM parameters
+│   ├── errors.py               # Shared Gemini retry/backoff and error classification
+│   ├── embeddings.py           # Batched Gemini embedding client & ChromaDB EmbeddingFunction
 │   ├── schemas.py              # Request/response models, validation & source categories
 │   ├── utils.py                # Hashing, token estimation, sanitization
 │   ├── prompts.py              # First-person Akshat system prompt & context formatter
@@ -259,14 +261,14 @@ npm run build
 
 - **`Gemini API key not configured yet` (HTTP 503):** Add your Google AI Studio key to `GEMINI_API_KEY` in `.env` and restart the FastAPI backend.
 - **Free-tier quota / rate limit (HTTP 429):** Wait for the suggested retry window shown in the UI (`Retry-After`) or switch `GEMINI_MODEL` to `gemini-3.5-flash-lite` in `.env`.
-- **First startup delay:** `all-MiniLM-L6-v2` (~90 MB) downloads into `%USERPROFILE%\.cache\huggingface` on the first run and then runs locally offline.
-- **Knowledge edits not appearing:** Click **Knowledge Base -> Sync Changes** in the UI sidebar or run `.\.venv\Scripts\python.exe -m backend.ingest`.
+- **Embedding model migration / dimension change:** Changing `EMBEDDING_MODEL` or `EMBEDDING_DIMENSIONALITY` triggers automatic re-indexing in `KnowledgeIndexer.sync()`, or run `.\.venv\Scripts\python.exe -m backend.ingest --rebuild --stats`.
+- **Knowledge edits not appearing:** Run `.\.venv\Scripts\python.exe -m backend.ingest` or call `POST /ingest`.
 
 ---
 
 ## 12. Implemented RAG Features
 
 - **Query Intent Routing & Metadata Filtering:** Automatically identifies single-project questions (`GeneGuard`, `Radioactive`, `SupplyGuard`, `RAG Portfolio AI`), broad flagship overviews, skills, experience, education, or contact queries and scopes ChromaDB filters accordingly to prevent cross-project contamination.
-- **Hybrid Cosine + BM25 Ranking & Margin Pruning:** Blends dense semantic similarity (`all-MiniLM-L6-v2` with dual embedding representations tailored to MiniLM's 256-token window) and heading-weighted BM25 scores, pruning low-confidence unrelated matches and deduplicating near-identical chunks.
+- **Hybrid Cosine + BM25 Ranking & Margin Pruning:** Blends dense semantic similarity (`gemini-embedding-001` 768D L2-normalized vectors via `RETRIEVAL_DOCUMENT` / `RETRIEVAL_QUERY` task types) and heading-weighted BM25 scores, pruning low-confidence unrelated matches and deduplicating near-identical chunks.
 - **Conversation Memory & Follow-Up Resolution:** Propagates active project context across multi-turn follow-ups (`"Which models did you use?"`, `"What about its limitations?"`) while resetting cleanly on topic switches (`"Explain my education."`).
 - **Source Transparency:** Surfaces source filenames and categories cleanly in the UI without exposing internal ChromaDB IDs.

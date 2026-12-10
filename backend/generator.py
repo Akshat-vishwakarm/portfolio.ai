@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import logging
-import random
 import re
 import time
 from typing import Iterator
 
 from google import genai
-from google.genai import errors, types
+from google.genai import types
 
 from backend.config import Settings, get_settings
+from backend.errors import (
+    GeminiConfigError,
+    GeminiQuotaError,
+    GeminiServiceError,
+    classify_and_raise_gemini_error,
+    extract_retry_after,
+    retry_delay_seconds,
+)
 from backend.prompts import (
     GREETING_RESPONSE,
     SYSTEM_PROMPT,
@@ -19,7 +26,6 @@ from backend.prompts import (
     build_grounded_prompt,
 )
 from backend.schemas import ChatMessage
-from backend.utils import sanitize_error_message
 
 logger = logging.getLogger("akshat_ai.generator")
 
@@ -29,24 +35,6 @@ _GREETING_PATTERN = re.compile(
     r"(\s+(akshat|akshat\s+ai|there|bot|bro|man|dude))?[\s!.,?]*$",
     re.IGNORECASE,
 )
-_RETRY_DELAY_PATTERN = re.compile(r"retry\s*(?:in|after)?\s*(\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
-_MAX_INLINE_QUOTA_WAIT_SECS = 8.0
-
-
-class GeminiConfigError(RuntimeError):
-    """Raised when GEMINI_API_KEY is missing, placeholder, or rejected."""
-
-
-class GeminiQuotaError(RuntimeError):
-    """Raised when Gemini API free-tier quota or rate limits are exceeded."""
-
-    def __init__(self, message: str, retry_after_seconds: int | None = None) -> None:
-        super().__init__(message)
-        self.retry_after_seconds = retry_after_seconds
-
-
-class GeminiServiceError(RuntimeError):
-    """Raised when Gemini API fails due to timeout, model config, or upstream errors."""
 
 
 def is_simple_greeting(question: str) -> bool:
@@ -154,98 +142,20 @@ class GeminiGenerator:
 
     @staticmethod
     def _extract_retry_after(exc: Exception) -> int | None:
-        """Extract Retry-After delay seconds from API error messages if present."""
-        detail = sanitize_error_message(str(getattr(exc, "message", "") or str(exc)))
-        delay_match = _RETRY_DELAY_PATTERN.search(detail)
-        if delay_match:
-            return max(1, int(float(delay_match.group(1))) + 1)
-        return None
+        return extract_retry_after(exc)
 
     @staticmethod
     def _classify_and_raise(exc: Exception) -> None:
-        """Map SDK/network errors into safe, user-actionable domain exceptions."""
-        raw_msg = sanitize_error_message(str(exc))
-
-        if isinstance(exc, errors.APIError):
-            code = getattr(exc, "code", None)
-            status = str(getattr(exc, "status", "") or "").upper()
-            detail = sanitize_error_message(str(getattr(exc, "message", "") or raw_msg))
-
-            if code == 429 or "RESOURCE_EXHAUSTED" in status or "quota" in detail.lower():
-                retry_secs = GeminiGenerator._extract_retry_after(exc) or 30
-                raise GeminiQuotaError(
-                    "Google Gemini free-tier rate limit or quota was reached. "
-                    f"Please wait about {retry_secs} seconds and retry your question.",
-                    retry_after_seconds=retry_secs,
-                ) from exc
-
-            if code in (401, 403) or "API_KEY_INVALID" in detail.upper() or "API key" in detail:
-                raise GeminiConfigError(
-                    "The configured GEMINI_API_KEY is invalid or lacks permission. "
-                    "Generate a fresh key in Google AI Studio and update backend configuration."
-                ) from exc
-
-            if code == 400 or "INVALID_ARGUMENT" in status:
-                raise GeminiServiceError(
-                    "Request format was rejected by Gemini. Please rephrase your question cleanly."
-                ) from exc
-
-            if code == 404 or "NOT_FOUND" in status:
-                raise GeminiServiceError(
-                    "Configured Gemini model was not found or is unsupported. "
-                    "Verify GEMINI_MODEL in backend environment settings."
-                ) from exc
-
-            if code in (408, 504):
-                raise GeminiServiceError(
-                    "Gemini request timed out while generating an answer. Please try again."
-                ) from exc
-
-            raise GeminiServiceError(
-                f"Gemini service returned an error (status {code or 'unknown'}). Please retry shortly."
-            ) from exc
-
-        if isinstance(exc, TimeoutError) or "timed out" in raw_msg.lower():
-            raise GeminiServiceError(
-                "Gemini request timed out. Please retry in a moment."
-            ) from exc
-
-        raise GeminiServiceError(
-            "Unable to reach Google Gemini API right now. Please check connectivity and try again."
-        ) from exc
+        classify_and_raise_gemini_error(exc, context_label="Gemini")
 
     def _retry_delay_seconds(self, exc: Exception, attempt: int) -> float | None:
-        """Return backoff delay with jitter for retryable errors, else None to fail fast."""
-        if attempt >= self.max_retries:
-            return None
-
-        if isinstance(exc, errors.APIError):
-            code = getattr(exc, "code", None)
-            status = str(getattr(exc, "status", "") or "").upper()
-            # Never retry authentication (401/403), malformed (400), or missing-model (404) errors.
-            if code in (400, 401, 403, 404):
-                return None
-
-            if code == 429 or "RESOURCE_EXHAUSTED" in status:
-                hint = self._extract_retry_after(exc)
-                if hint is not None and hint <= _MAX_INLINE_QUOTA_WAIT_SECS:
-                    return float(hint) + random.uniform(0.1, 0.45)
-                if hint is None:
-                    return min(4.0, 1.0 * (2**attempt)) + random.uniform(0.1, 0.45)
-                # Avoid stalling web handlers on long 20s-60s quota windows.
-                return None
-
-            if code in (408, 500, 502, 503, 504):
-                return min(8.0, 0.75 * (2**attempt)) + random.uniform(0.05, 0.45)
-            return None
-
-        if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
-            return min(6.0, 0.75 * (2**attempt)) + random.uniform(0.05, 0.45)
-        return None
+        return retry_delay_seconds(exc, attempt, self.max_retries)
 
     @staticmethod
     def _is_model_unavailable(exc: Exception) -> bool:
         """Detect temporary high-demand 503 or 504 errors on a specific model."""
+        from google.genai import errors
+
         if isinstance(exc, errors.APIError):
             code = getattr(exc, "code", None)
             return code in (503, 504)

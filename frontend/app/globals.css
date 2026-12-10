@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #111111;
+  --color-on-primary: #FFFFFF;
+  --color-secondary: #F5F5F5;
+  --color-on-secondary: #171717;
+  --color-surface: #FFFFFF;
+  --color-on-surface: #171717;
+  --color-surface-container: #F5F5F5;
+  --color-on-surface-container: #171717;
+  --color-surface-container-high: #EBEBEB;
+  --color-on-surface-container-high: #171717;
+  --color-on-surface-variant: #737373;
+  --color-outline: #D4D4D4;
+  --color-outline-variant: #E5E5E5;
+
+  --font-headline: var(--font-alatsi), sans-serif;
+  --font-title: var(--font-instrument-sans), sans-serif;
+  --font-body: var(--font-instrument-sans), sans-serif;
+  --font-label: var(--font-instrument-sans), sans-serif;
+  --font-mono: var(--font-source-code-pro), monospace;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 32px;
+  --spacing-page-margin: 32px;
+
+  --radius-sm: 6px;
+  --radius-DEFAULT: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: #FFFFFF;
+  color: #171717;
+}
+
+@keyframes landing-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-landing-progress {
+  animation: landing-progress 1.15s ease-in-out infinite;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.text-headline-md {
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.02em;
+  font-weight: 400;
+}
+
+.text-headline-sm {
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+
+.text-title-sm {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.text-body-md {
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 400;
+}
+
+.text-body-sm {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.text-label-md {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.text-label-sm {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.text-mono-sm {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+/* Editorial monochromatic markdown styling matching Stitch code.html */
+.prose-editorial {
+  font-family: var(--font-instrument-sans), sans-serif;
+  font-size: 15px;
+  line-height: 24px;
+  color: #171717;
+}
+
+.prose-editorial > *:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.prose-editorial > *:last-child {
+  margin-bottom: 0;
+}
+
+.prose-editorial p {
+  margin-top: 0;
+  margin-bottom: 16px;
+  text-wrap: pretty;
+}
+
+.prose-editorial h1,
+.prose-editorial h2,
+.prose-editorial h3 {
+  font-family: var(--font-alatsi), sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+  color: #171717;
+  margin-top: 16px;
+  margin-bottom: 8px;
+  padding-top: 16px;
+  border-top: 1px solid #E5E5E5;
+  text-wrap: balance;
+}
+
+.prose-editorial ul,
+.prose-editorial ol {
+  margin-top: 8px;
+  margin-bottom: 16px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prose-editorial ul {
+  list-style-type: disc;
+}
+
+.prose-editorial ol {
+  list-style-type: decimal;
+}
+
+.prose-editorial li {
+  text-wrap: pretty;
+}
+
+.prose-editorial li > ul,
+.prose-editorial li > ol {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+
+.prose-editorial strong {
+  font-weight: 600;
+  color: #171717;
+}
+
+.prose-editorial em {
+  font-style: italic;
+}
+
+.prose-editorial a {
+  color: #111111;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prose-editorial a:hover {
+  opacity: 0.75;
+}
+
+.prose-editorial blockquote {
+  border-left: 2px solid #D4D4D4;
+  padding-left: 12px;
+  margin: 12px 0;
+  color: #737373;
+}
+
+.prose-editorial table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.prose-editorial th,
+.prose-editorial td {
+  border: 1px solid #E5E5E5;
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose-editorial th {
+  background-color: #F5F5F5;
+  font-weight: 600;
+  color: #171717;
+}

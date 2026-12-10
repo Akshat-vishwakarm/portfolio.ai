@@ -1,0 +1,510 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Akshat AI — Personal AI Portfolio Assistant</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#111111',
+        'on-primary': '#FFFFFF',
+        'secondary': '#F5F5F5',
+        'on-secondary': '#171717',
+        'surface': '#FFFFFF',
+        'on-surface': '#171717',
+        'surface-container': '#F5F5F5',
+        'on-surface-container': '#171717',
+        'surface-container-high': '#EBEBEB',
+        'on-surface-container-high': '#171717',
+        'on-surface-variant': '#737373',
+        'outline': '#D4D4D4',
+        'outline-variant': '#E5E5E5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Alatsi"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.02em', fontWeight: '400' }],
+        'headline-sm': ['16px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'title-sm': ['15px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alatsi&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <!-- Two-Zone Monochromatic Layout: Left 60% Chat | Right 40% Completely Empty -->
+  <div class="min-h-[1024px] w-full flex flex-col lg:flex-row bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- LEFT SECTION: AI CHAT INTERFACE (~60% on desktop, full width on mobile) -->
+    <div class="w-full lg:w-[60%] min-h-[1024px] flex flex-col bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- Minimal Chat Header -->
+      <header class="sticky top-0 z-20 bg-surface border-b border-outline-variant">
+        <div class="w-full max-w-[740px] px-gutter-lg sm:px-gutter-xl lg:pl-page-margin lg:pr-gutter-xl py-gutter-lg flex items-center justify-between gap-gutter-md">
+          <!-- Left: Title & Subtitle -->
+          <div class="flex flex-col">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">portfoli.ai</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Personal AI Portfolio Assistant</p>
+          </div>
+
+          <!-- Right: Model Indicator, Connection Status, Clear Chat -->
+          
+        </div>
+      </header>
+
+      <!-- Scrollable Conversation Stream (Left-Aligned) -->
+      <main id="chat-scroll-area" class="flex-1 w-full max-w-[740px] px-gutter-lg sm:px-gutter-xl lg:pl-page-margin lg:pr-gutter-xl py-gutter-xl flex flex-col gap-section">
+
+        <!-- Conversation Messages Container -->
+        <div id="messages-container" class="flex flex-col gap-section">
+
+          <!-- Initial User Message -->
+          <div class="flex flex-col items-start gap-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">You</span>
+            <div class="px-gutter-lg py-gutter-md rounded-md bg-surface-container border border-outline-variant max-w-prose">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">Tell me about Akshat.</p>
+            </div>
+          </div>
+
+          <!-- Initial AI Response (Clean Editorial Typography) -->
+          <article class="flex flex-col gap-gutter-lg max-w-prose">
+            <div class="flex items-center gap-gutter-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Akshat AI</span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-lg text-on-surface">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">
+                Akshat Vishwakarma is a software engineer and AI/ML builder focused on turning machine learning models, retrieval-augmented generation (RAG), and full-stack web engineering into practical, user-facing products.
+              </p>
+
+              <div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">
+                <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">What I Build &amp; Explore</h2>
+                <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">
+                  <li class="text-pretty">
+                    <strong class="font-semibold">AI/ML &amp; GenAI:</strong> Experimenting with machine learning models, predictive data science, LLMs, and RAG systems backed by vector databases like ChromaDB.
+                  </li>
+                  <li class="text-pretty">
+                    <strong class="font-semibold">Full-Stack &amp; Frontend:</strong> Turning ideas into functional web apps and creating smooth, interactive user experiences (including <em class="italic">GeneGuard</em>, <em class="italic">FitTrack AI</em>, and <em class="italic">The Burger Lab</em>).
+                  </li>
+                  <li class="text-pretty">
+                    <strong class="font-semibold">Hackathons:</strong> Actively participating in hackathons (7+ national-level and 1 international) to ship working prototypes under tight deadlines.
+                  </li>
+                </ul>
+              </div>
+
+              <div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">
+                <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Outside the Code</h2>
+                <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">
+                  <li class="text-pretty">
+                    Away from the screen, you will usually find Akshat playing basketball or volleyball, hitting the gym, painting, gaming, or exploring new tech ideas.
+                  </li>
+                </ul>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">
+                  If you want to chat about AI/ML, tech projects, or potential opportunities, feel free to ask or reach out!
+                </p>
+              </div>
+            </div>
+
+            <!-- Source References & Response Actions -->
+            <div class="border-t border-outline-variant pt-gutter-md flex flex-col gap-gutter-md">
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant mr-gutter-xs">SOURCES</span>
+
+                <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-[14px] text-on-surface-variant" aria-hidden="true">description</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">about.md</span>
+                </button>
+
+                <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-[14px] text-on-surface-variant" aria-hidden="true">description</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">career_goals.md</span>
+                </button>
+
+                <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-[14px] text-on-surface-variant" aria-hidden="true">description</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">education.md</span>
+                </button>
+
+                <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-[14px] text-on-surface-variant" aria-hidden="true">description</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">programming.md</span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-gutter-md">
+                
+
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="copy-response-btn inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-DEFAULT border border-outline-variant bg-surface text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change" data-bound="1">
+                  <span class="material-symbols-outlined text-[15px] text-on-surface-variant" aria-hidden="true">content_copy</span>
+                  <span data-design-text-token="label-sm" class="copy-label font-label text-label-sm">Copy</span>
+                </button>
+              </div>
+
+              <!-- Expandable Chunks Preview (Hidden by default) -->
+              <div class="chunks-drawer hidden rounded-DEFAULT bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Retrieved from ChromaDB · top_k=6 · cosine similarity 0.89–0.94</span>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">about.md (2 chunks) · career_goals.md (1 chunk) · education.md (1 chunk) · programming.md (2 chunks)</p>
+              </div>
+            </div>
+          </article>
+
+        </div>
+      </main>
+
+      <!-- Sticky Bottom Composer: Suggested Questions + Special Summary + Input Field -->
+      <footer class="sticky bottom-0 z-20 bg-surface pt-gutter-md pb-gutter-lg sm:pb-gutter-xl">
+        <div class="w-full max-w-[740px] px-gutter-lg sm:px-gutter-xl lg:pl-page-margin lg:pr-gutter-xl flex flex-col gap-gutter-md">
+
+          <!-- Suggested-Question Buttons & Special Complete Profile Summary Action -->
+          <div class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar sm:flex-wrap pb-gutter-xs">
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" data-prompt-key="about" type="button" class="suggested-btn inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-surface-container border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-high transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-sm">About Me</span>
+            </button>
+
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" data-prompt-key="projects" type="button" class="suggested-btn inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-surface-container border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-high transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-sm">My Projects</span>
+            </button>
+
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" data-prompt-key="skills" type="button" class="suggested-btn inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-surface-container border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-high transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-sm">Technical Skills</span>
+            </button>
+
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" data-prompt-key="experience" type="button" class="suggested-btn inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-surface-container border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-high transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-sm">Experience</span>
+            </button>
+
+            <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" data-prompt-key="contact" type="button" class="suggested-btn inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-surface-container border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container-high transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-sm">Contact / Connect</span>
+            </button>
+
+            <!-- Separated Special Summary Button -->
+            <span class="hidden sm:inline-block w-px h-4 bg-outline-variant mx-gutter-xs" aria-hidden="true"></span>
+
+            <button id="complete-summary-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" data-prompt-key="summary" type="button" class="suggested-btn inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-sm hover:opacity-90 transition-colors duration-state-change ease-state-change whitespace-nowrap shrink-0">
+              <span data-design-text-token="label-sm">Complete Profile Summary</span>
+            </button>
+          </div>
+
+          <!-- Wide Rounded Multiline Input Container -->
+          <div class="w-full rounded-lg bg-surface border border-outline focus-within:border-primary transition-colors duration-state-change ease-state-change px-gutter-lg py-gutter-md flex flex-col gap-gutter-sm">
+            <textarea id="chat-input" rows="2" placeholder="Ask me about my projects, skills, experience, or anything else..." aria-label="Ask Akshat AI" class="w-full resize-none bg-transparent border-0 p-0 text-on-surface placeholder:text-on-surface-variant font-body text-body-md focus:ring-0 focus:outline-none"></textarea>
+
+            <div class="flex items-center justify-between gap-gutter-md">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Enter to send · Shift + Enter for new line</span>
+
+              <button id="send-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Send message" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-primary text-on-primary hover:opacity-90 transition-colors duration-state-change ease-state-change disabled:opacity-30">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </footer>
+
+    </div>
+
+    <!-- RIGHT SECTION: CHARACTER SPACE (~40% width on desktop, hidden on mobile) -->
+    <!-- Intentionally completely empty: no cards, text, widgets, illustrations, patterns, or decorative elements -->
+    <div class="hidden lg:block lg:w-[40%] bg-surface" aria-hidden="true"></div>
+
+  </div>
+
+  <script>
+    (function () {
+      var PROMPTS = {
+        about: {
+          query: "Tell me about Akshat.",
+          sources: ["about.md", "career_goals.md", "education.md"],
+          chunks: "4 chunks",
+          html: [
+            '<p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">Akshat Vishwakarma is a developer and AI/ML enthusiast focused on building intelligent full-stack applications, retrieval-augmented generation pipelines, and clean product interfaces.</p>',
+            '<div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Core Focus</h2>',
+            '  <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">',
+            '    <li class="text-pretty"><strong class="font-semibold">AI &amp; RAG Systems:</strong> Designing vector-backed knowledge retrieval pipelines using ChromaDB and Gemini models.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">Product Engineering:</strong> Shipping end-to-end web experiences from frontend UI to backend APIs.</li>',
+            '  </ul>',
+            '</div>'
+          ].join("\n")
+        },
+        projects: {
+          query: "Explain Akshat's projects and what he has built.",
+          sources: ["projects.md", "architecture.md", "programming.md"],
+          chunks: "5 chunks",
+          html: [
+            '<p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">Akshat has built several AI-powered and full-stack applications spanning healthcare, fitness, and interactive web experiences:</p>',
+            '<div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Featured Projects</h2>',
+            '  <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">',
+            '    <li class="text-pretty"><strong class="font-semibold">GeneGuard:</strong> Predictive health and genomic analysis platform combining ML classification with an accessible web interface.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">FitTrack AI:</strong> Intelligent fitness and nutrition assistant offering personalized workout tracking and AI-driven insights.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">The Burger Lab:</strong> Interactive full-stack food ordering and customization web application with modern UI flows.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">Akshat AI Portfolio Chatbot:</strong> RAG-based personal portfolio assistant powered by Gemini, ChromaDB, and markdown knowledge ingestion.</li>',
+            '  </ul>',
+            '</div>'
+          ].join("\n")
+        },
+        skills: {
+          query: "What technologies, programming languages, and frameworks does Akshat know?",
+          sources: ["programming.md", "ai_ml.md", "tools.md"],
+          chunks: "5 chunks",
+          html: [
+            '<div class="flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Technical Stack</h2>',
+            '  <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">',
+            '    <li class="text-pretty"><strong class="font-semibold">Languages:</strong> Python, JavaScript / TypeScript, HTML5, CSS3, SQL.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">AI/ML &amp; GenAI:</strong> Gemini API, RAG architectures, ChromaDB, LangChain concepts, Scikit-learn, Pandas, NumPy.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">Frontend &amp; Backend:</strong> React, Tailwind CSS, FastAPI / Flask, Node.js, REST APIs, Git.</li>',
+            '  </ul>',
+            '</div>'
+          ].join("\n")
+        },
+        experience: {
+          query: "Tell me about Akshat's experience, hackathons, and practical work.",
+          sources: ["experience.md", "hackathons.md", "about.md"],
+          chunks: "4 chunks",
+          html: [
+            '<div class="flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Hackathons &amp; Practical Experience</h2>',
+            '  <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">',
+            '    <li class="text-pretty"><strong class="font-semibold">7+ National &amp; 1 International Hackathon:</strong> Rapidly prototyped, pitched, and shipped full-stack AI solutions under 24–48 hour constraints.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">RAG &amp; LLM Integration:</strong> Built end-to-end document ingestion, chunking, embedding, and citation pipelines in production-ready prototypes.</li>',
+            '  </ul>',
+            '</div>'
+          ].join("\n")
+        },
+        contact: {
+          query: "How can someone contact Akshat or connect with him?",
+          sources: ["contact.md", "about.md"],
+          chunks: "2 chunks",
+          html: [
+            '<div class="flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">Connect with Akshat</h2>',
+            '  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">You can reach out to Akshat Vishwakarma for AI/ML collaborations, software engineering roles, or hackathon inquiries via his portfolio links (GitHub, LinkedIn, and email listed in the knowledge base).</p>',
+            '</div>'
+          ].join("\n")
+        },
+        summary: {
+          query: "Give me a complete summary of Akshat, including his background, education, technical skills, programming languages, AI/ML knowledge, projects, project architecture, development experience, hackathons, practical experience, career interests, and contact information. Organize everything into clear sections and provide a comprehensive overview.",
+          sources: ["about.md", "education.md", "programming.md", "projects.md", "experience.md", "career_goals.md", "contact.md"],
+          chunks: "10 chunks",
+          html: [
+            '<div class="flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">1. Personal Introduction &amp; Education</h2>',
+            '  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">Akshat Vishwakarma is a computer science &amp; AI/ML builder specializing in practical GenAI applications and modern full-stack web engineering.</p>',
+            '</div>',
+            '<div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">2. Technical Skills &amp; AI/ML Knowledge</h2>',
+            '  <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">',
+            '    <li class="text-pretty"><strong class="font-semibold">Languages &amp; Web:</strong> Python, JavaScript, TypeScript, React, Tailwind CSS, FastAPI / Flask.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">AI/ML &amp; RAG:</strong> Gemini API, ChromaDB vector search, markdown chunking, predictive modeling, and LLM orchestration.</li>',
+            '  </ul>',
+            '</div>',
+            '<div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">3. Major Projects &amp; Architecture</h2>',
+            '  <ul class="flex flex-col gap-gutter-sm list-disc pl-5 font-body text-body-md text-on-surface">',
+            '    <li class="text-pretty"><strong class="font-semibold">GeneGuard &amp; FitTrack AI:</strong> End-to-end ML + full-stack web apps combining model inference with clean user dashboards.</li>',
+            '    <li class="text-pretty"><strong class="font-semibold">The Burger Lab &amp; Akshat AI:</strong> Interactive frontend engineering and RAG-powered conversational portfolio architecture.</li>',
+            '  </ul>',
+            '</div>',
+            '<div class="border-t border-outline-variant pt-gutter-lg flex flex-col gap-gutter-sm">',
+            '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-balance">4. Hackathons, Career Interests &amp; Contact</h2>',
+            '  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">Veteran of 7+ national-level and 1 international hackathon. Actively interested in AI Engineering, Applied ML, and Full-Stack Product roles. Reachable via GitHub, LinkedIn, and direct email.</p>',
+            '</div>'
+          ].join("\n")
+        }
+      };
+
+      var messagesContainer = document.getElementById("messages-container");
+      var chatInput = document.getElementById("chat-input");
+      var sendBtn = document.getElementById("send-btn");
+      var clearBtn = document.getElementById("clear-chat-btn");
+
+      function bindMessageInteractions(root) {
+        var copyBtns = root.querySelectorAll(".copy-response-btn");
+        copyBtns.forEach(function (btn) {
+          if (btn.dataset.bound) return;
+          btn.dataset.bound = "1";
+          btn.addEventListener("click", function () {
+            var article = btn.closest("article");
+            var label = btn.querySelector(".copy-label");
+            if (article && navigator.clipboard) {
+              navigator.clipboard.writeText(article.innerText).catch(function () {});
+            }
+            if (label) {
+              label.textContent = "Copied";
+              setTimeout(function () { label.textContent = "Copy"; }, 1500);
+            }
+          });
+        });
+
+        var chunkToggles = root.querySelectorAll(".chunks-toggle");
+        chunkToggles.forEach(function (toggle) {
+          if (toggle.dataset.bound) return;
+          toggle.dataset.bound = "1";
+          toggle.addEventListener("click", function () {
+            var article = toggle.closest("article");
+            var drawer = article ? article.querySelector(".chunks-drawer") : null;
+            if (drawer) drawer.classList.toggle("hidden");
+          });
+        });
+      }
+
+      function appendExchange(queryText, responseObj) {
+        var userBlock = document.createElement("div");
+        userBlock.className = "flex flex-col items-start gap-gutter-xs";
+        userBlock.innerHTML =
+          '<span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">You</span>' +
+          '<div class="px-gutter-lg py-gutter-md rounded-md bg-surface-container border border-outline-variant max-w-prose">' +
+          '  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty"></p>' +
+          '</div>';
+        userBlock.querySelector("p").textContent = queryText;
+        messagesContainer.appendChild(userBlock);
+
+        var sourceChips = (responseObj.sources || ["about.md", "projects.md"]).map(function (src) {
+          return (
+            '<button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-container border border-outline-variant text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">' +
+            '  <span class="material-symbols-outlined text-[14px] text-on-surface-variant" aria-hidden="true">description</span>' +
+            '  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">' + src + '</span>' +
+            '</button>'
+          );
+        }).join("");
+
+        var aiArticle = document.createElement("article");
+        aiArticle.className = "flex flex-col gap-gutter-lg max-w-prose";
+        aiArticle.innerHTML =
+          '<div class="flex items-center gap-gutter-sm">' +
+          '  <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Akshat AI</span>' +
+          '</div>' +
+          '<div class="flex flex-col gap-gutter-lg text-on-surface">' + responseObj.html + '</div>' +
+          '<div class="border-t border-outline-variant pt-gutter-md flex flex-col gap-gutter-md">' +
+          '  <div class="flex flex-wrap items-center gap-gutter-sm">' +
+          '    <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant mr-gutter-xs">SOURCES</span>' +
+          sourceChips +
+          '  </div>' +
+          '  <div class="flex items-center justify-between gap-gutter-md">' +
+          '    <div class="flex items-center gap-gutter-md">' +
+          '      <button type="button" class="chunks-toggle inline-flex items-center gap-gutter-xs font-label text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change">' +
+          '        <span data-design-text-token="label-sm">' + (responseObj.chunks || "3 chunks") + '</span>' +
+          '        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">expand_more</span>' +
+          '      </button>' +
+          '      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">gemini-3.5-flash-lite</span>' +
+          '    </div>' +
+          '    <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="copy-response-btn inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-DEFAULT border border-outline-variant bg-surface text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">' +
+          '      <span class="material-symbols-outlined text-[15px] text-on-surface-variant" aria-hidden="true">content_copy</span>' +
+          '      <span data-design-text-token="label-sm" class="copy-label font-label text-label-sm">Copy</span>' +
+          '    </button>' +
+          '  </div>' +
+          '  <div class="chunks-drawer hidden rounded-DEFAULT bg-surface-container border border-outline-variant p-gutter-md flex flex-col gap-gutter-xs">' +
+          '    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant">Retrieved from ChromaDB · gemini-3.5-flash-lite</span>' +
+          '    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface">Matched knowledge base markdown documents for this query.</p>' +
+          '  </div>' +
+          '</div>';
+
+        messagesContainer.appendChild(aiArticle);
+        bindMessageInteractions(aiArticle);
+        aiArticle.scrollIntoView({ behavior: "smooth", block: "end" });
+      }
+
+      document.querySelectorAll(".suggested-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var key = btn.getAttribute("data-prompt-key");
+          var item = PROMPTS[key];
+          if (item) appendExchange(item.query, item);
+        });
+      });
+
+      function handleSend() {
+        var val = (chatInput.value || "").trim();
+        if (!val) return;
+        chatInput.value = "";
+        appendExchange(val, {
+          sources: ["about.md", "projects.md", "programming.md"],
+          chunks: "4 chunks",
+          html: '<p data-design-text-token="body-md" class="font-body text-body-md text-on-surface text-pretty">Based on Akshat\'s RAG knowledge base, here is the relevant context for your query. You can also use the suggested-question buttons or <strong class="font-semibold">Complete Profile Summary</strong> below for a structured breakdown.</p>'
+        });
+      }
+
+      sendBtn.addEventListener("click", handleSend);
+
+      chatInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          handleSend();
+        }
+      });
+
+      clearBtn.addEventListener("click", function () {
+        messagesContainer.innerHTML =
+          '<div class="py-section flex flex-col gap-gutter-sm max-w-prose">' +
+          '  <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Start a new conversation</h2>' +
+          '  <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">Ask anything about Akshat\'s projects, technical skills, hackathons, or select a prompt below.</p>' +
+          '</div>';
+      });
+
+      bindMessageInteractions(document);
+    })();
+  </script>
+
+
+
+</body></html>

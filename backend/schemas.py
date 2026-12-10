@@ -50,6 +50,40 @@ class SourceReference(BaseModel):
     score: float = Field(..., ge=0.0, le=1.0)
 
 
+class RetrievalInfo(BaseModel):
+    """Telemetry metadata describing the semantic retrieval pass."""
+
+    chunks_retrieved: int = Field(..., ge=0)
+    min_relevance_score: float = Field(..., ge=0.0, le=1.0)
+    model: str
+    fallback_triggered: bool = False
+    index_empty: bool = False
+
+
+class DebugChunkScore(BaseModel):
+    """Per-chunk retrieval score breakdown exposed only in development debug mode."""
+
+    source_path: str
+    heading: str
+    vector_score: float = Field(..., ge=0.0, le=1.0)
+    lexical_score: float = Field(..., ge=0.0, le=1.0)
+    combined_score: float = Field(..., ge=0.0, le=1.0)
+
+
+class RetrievalDebugInfo(BaseModel):
+    """Development/debug trace for diagnosing ingestion, retrieval, and context issues."""
+
+    user_query: str
+    rewritten_query: str | None = None
+    retrieved_documents: list[str]
+    retrieved_headings: list[str]
+    similarity_scores: list[DebugChunkScore]
+    chunks_retrieved: int = Field(..., ge=0)
+    final_context: str
+    no_relevant_information: bool
+    context_truncated: bool
+
+
 class ApiChatRequest(BaseModel):
     """Production /api/chat payload supporting session IDs and optional inline history."""
 
@@ -108,40 +142,6 @@ class ReadinessResponse(BaseModel):
     total_chunks: int
     knowledge_files: int
     gemini_model: str
-
-
-class RetrievalInfo(BaseModel):
-    """Telemetry metadata describing the semantic retrieval pass."""
-
-    chunks_retrieved: int = Field(..., ge=0)
-    min_relevance_score: float = Field(..., ge=0.0, le=1.0)
-    model: str
-    fallback_triggered: bool = False
-    index_empty: bool = False
-
-
-class DebugChunkScore(BaseModel):
-    """Per-chunk retrieval score breakdown exposed only in development debug mode."""
-
-    source_path: str
-    heading: str
-    vector_score: float = Field(..., ge=0.0, le=1.0)
-    lexical_score: float = Field(..., ge=0.0, le=1.0)
-    combined_score: float = Field(..., ge=0.0, le=1.0)
-
-
-class RetrievalDebugInfo(BaseModel):
-    """Development/debug trace for diagnosing ingestion, retrieval, and context issues."""
-
-    user_query: str
-    rewritten_query: str | None = None
-    retrieved_documents: list[str]
-    retrieved_headings: list[str]
-    similarity_scores: list[DebugChunkScore]
-    chunks_retrieved: int = Field(..., ge=0)
-    final_context: str
-    no_relevant_information: bool
-    context_truncated: bool
 
 
 class ChatResponse(BaseModel):

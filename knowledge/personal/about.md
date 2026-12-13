@@ -87,3 +87,20 @@ I'm always open to connecting with recruiters, developers, fellow students, and 
 - Connecting with developers, founders, and tech communities.
 
 **Let's connect, build something interesting, and see where it goes! 🚀**
+Personal Details & Interests
+
+Basic Information
+
+Date of Birth: 4 September 2005
+
+Favourite Entertainment
+
+Favourite TV Show / Anime: One Piece
+
+Favourite Sportspersons
+
+Cricket: Virat Kohli
+
+Formula 1: Max Verstappen
+
+

@@ -1,4 +1,4 @@
-# Akshat AI — RAG-Powered Personal Portfolio Chatbot
+# Akshat AI — RAG-Powered Personal Portfolio Chatbot https://portfolio-ai-bice-sigma.vercel.app/
 
 **Akshat AI** is a full-stack Retrieval-Augmented Generation (RAG) portfolio assistant built for **Akshat Vishwakarma**. It allows recruiters, hiring managers, engineers, and visitors to ask natural-language questions about Akshat's background, education, programming skills, AI/ML & full-stack projects, experience, hackathons, and career goals—grounded strictly in his Markdown knowledge base.
 

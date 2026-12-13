@@ -12,6 +12,9 @@ const MAX_LOADING_WAIT_MS = 2200;
 const VID2_PRELOAD_LEAD_SEC = 1.5;
 const TRANSITION_CLEANUP_MS = 350;
 const GITHUB_REPO_URL = "https://github.com/Akshat-vishwakarm/portfolio.ai";
+const RESUME_DOWNLOAD_PATH = "/Akshat_Vishwakarma_Resume.pdf";
+const SECONDARY_ACTION_CLASS =
+  "inline-flex items-center justify-center gap-2 rounded-full border border-[#D4D4D4] bg-white/85 px-6 py-3 font-label text-sm sm:text-[15px] font-medium text-[#111111] transition-all duration-150 ease-out hover:scale-[1.02] hover:border-[#111111] hover:bg-[#F5F5F5] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]";
 
 export function LandingPage() {
   const [phase, setPhase] = useState<PlaybackPhase>("loading");
@@ -225,22 +228,50 @@ export function LandingPage() {
 
       {/* Left-Aligned Vertically Centered Hero Content */}
       <main
-        className={`relative z-10 w-full max-w-2xl pl-[8vw] sm:pl-[9vw] pr-6 py-12 text-left flex flex-col items-start transition-opacity duration-500 ease-out ${
-          phase === "loading" ? "opacity-0" : "opacity-100"
+        className={`relative z-10 w-full max-w-[760px] pl-[8vw] sm:pl-[9vw] pr-6 py-12 text-left flex flex-col items-start transition-all duration-500 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+          phase === "loading"
+            ? "opacity-0 translate-y-3"
+            : "opacity-100 translate-y-0"
         }`}
       >
-        <h1 className="font-headline text-4xl sm:text-5xl md:text-6xl tracking-[-0.02em] text-[#111111] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+        <p
+          className={`font-title text-lg sm:text-2xl md:text-[26px] font-bold tracking-[-0.015em] leading-snug text-[#111111] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)] transition-all duration-500 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+            phase === "loading"
+              ? "opacity-0 translate-y-2"
+              : "opacity-100 translate-y-0"
+          }`}
+        >
+          Hi, I&apos;m Akshat Vishwakarma.
+        </p>
+
+        <h1
+          className={`mt-1.5 font-headline text-4xl sm:text-5xl md:text-6xl leading-[1.06] tracking-[-0.02em] text-[#111111] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)] transition-all duration-500 delay-75 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+            phase === "loading"
+              ? "opacity-0 translate-y-2"
+              : "opacity-100 translate-y-0"
+          }`}
+        >
           Welcome to Portfolio.AI
         </h1>
 
-        <p className="mt-4 max-w-lg font-body text-base sm:text-lg leading-relaxed text-[#404040] [text-shadow:0_1px_10px_rgba(255,255,255,0.9)] text-pretty">
+        <p
+          className={`mt-4 max-w-lg font-body text-base sm:text-lg leading-relaxed text-[#404040] [text-shadow:0_1px_10px_rgba(255,255,255,0.9)] text-pretty transition-all duration-500 delay-100 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+            phase === "loading"
+              ? "opacity-0 translate-y-2"
+              : "opacity-100 translate-y-0"
+          }`}
+        >
           An interactive AI-powered portfolio. Don&apos;t just browse my work.
           Talk to it.
         </p>
 
         <nav
           aria-label="Primary actions"
-          className="mt-8 flex flex-row flex-wrap items-center justify-start gap-3"
+          className={`mt-8 flex flex-row flex-wrap items-center justify-start gap-3 transition-all duration-500 delay-150 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+            phase === "loading"
+              ? "opacity-0 translate-y-2"
+              : "opacity-100 translate-y-0"
+          }`}
         >
           <Link
             href="/chat"
@@ -255,16 +286,27 @@ export function LandingPage() {
           <button
             type="button"
             onClick={() => setAboutOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D4D4D4] bg-white/85 px-6 py-3 font-label text-sm sm:text-[15px] font-medium text-[#111111] transition-all duration-150 ease-out hover:scale-[1.02] hover:border-[#111111] hover:bg-[#F5F5F5] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            className={SECONDARY_ACTION_CLASS}
           >
             <span>About Project</span>
           </button>
 
           <a
+            href={RESUME_DOWNLOAD_PATH}
+            download="Akshat_Vishwakarma_Resume.pdf"
+            className={SECONDARY_ACTION_CLASS}
+          >
+            <span>Download Resume</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              download
+            </span>
+          </a>
+
+          <a
             href={GITHUB_REPO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D4D4D4] bg-white/85 px-6 py-3 font-label text-sm sm:text-[15px] font-medium text-[#111111] transition-all duration-150 ease-out hover:scale-[1.02] hover:border-[#111111] hover:bg-[#F5F5F5] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            className={SECONDARY_ACTION_CLASS}
           >
             <span>GitHub</span>
             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
